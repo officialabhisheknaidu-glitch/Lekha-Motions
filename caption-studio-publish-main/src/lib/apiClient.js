@@ -20,6 +20,7 @@ const LOCAL_API_RETRY_MS = Math.max(
   Number(import.meta.env.VITE_LOCAL_API_RETRY_MS || (import.meta.env.DEV ? 12000 : 0)),
 )
 const LOCAL_API_RETRY_DELAY_MS = 450
+const API_JSON_DEADLINE_MS = 45_000
 const LOCAL_DIRECT_BACKEND_URL = String(
   import.meta.env.VITE_DIRECT_BACKEND_URL || (import.meta.env.DEV ? "http://127.0.0.1:8000" : ""),
 ).replace(/\/+$/, "")
@@ -154,17 +155,17 @@ async function parseResponseBody(response) {
 
 /**
  * @param {string} url
- * @param {RequestInit & { dedupeKey?: string, cancelPrevious?: boolean }} [options]
+ * @param {RequestInit & { dedupeKey?: string, cancelPrevious?: boolean, requestController?: AbortController }} [options]
  */
 export async function apiFetch(url, options = {}) {
-  const { dedupeKey = "", cancelPrevious = false, ...fetchOptions } = options
+  const { dedupeKey = "", cancelPrevious = false, requestController = null, ...fetchOptions } = options
   const localApiRequest = isLocalApiRequest(url)
   const directBackendUrl = getLocalDirectBackendUrl(url)
   const resolvedUrl = resolveApiUrl(url)
   const retryUntil = localApiRequest && canRetryRequestBody(fetchOptions.body)
     ? Date.now() + LOCAL_API_RETRY_MS
     : 0
-  let controller = null
+  let controller = requestController
   let authRefreshAttempted = false
   let appCheckRefreshAttempted = false
   let assertSession = () => {}
@@ -172,6 +173,12 @@ export async function apiFetch(url, options = {}) {
   if (requestId) {
     const requestHeaders = new Headers(fetchOptions.headers || {})
     if (!requestHeaders.has("X-Request-Id")) requestHeaders.set("X-Request-Id", requestId)
+    const path = url.startsWith('/') ? url.split(/[?#]/, 1)[0] : new URL(url, 'http://localhost').pathname
+    const createsRecord = /^\/api\/(?:projects\/duplicate|support-request|workspaces(?:\/[^/]+\/invites)?)\/?$/.test(path)
+    if (createsRecord && fetchOptions.method?.toUpperCase() === "POST"
+      && !requestHeaders.has("Idempotency-Key") && !requestHeaders.has("X-Idempotency-Key")) {
+      requestHeaders.set("Idempotency-Key", requestId)
+    }
     try {
       const firebase = await loadFirebase()
       const token = requestToken(fetchOptions)
@@ -201,13 +208,14 @@ export async function apiFetch(url, options = {}) {
       cancelRequest(dedupeKey)
     }
     if (!fetchOptions.signal) {
-      controller = new AbortController()
+      controller ??= new AbortController()
       inFlightControllers.set(dedupeKey, controller)
     }
   }
 
   try {
     while (true) {
+      controller?.signal.throwIfAborted()
       assertSession()
       let response
       let requestUrl = resolvedUrl
@@ -218,7 +226,7 @@ export async function apiFetch(url, options = {}) {
             signal: fetchOptions.signal || controller?.signal,
           })
         } catch (error) {
-          if (error?.name === "AbortError") throw error
+          if (error?.name === "AbortError" || controller?.signal.aborted) throw error
           if (!directBackendUrl || directBackendUrl === requestUrl) throw error
           requestUrl = directBackendUrl
           response = await fetch(requestUrl, {
@@ -227,7 +235,7 @@ export async function apiFetch(url, options = {}) {
           })
         }
       } catch (error) {
-        if (error?.name === "AbortError") throw error
+        if (error?.name === "AbortError" || controller?.signal.aborted) throw error
         if (localApiRequest && Date.now() < retryUntil) {
           await sleep(LOCAL_API_RETRY_DELAY_MS)
           continue
@@ -319,7 +327,7 @@ export async function apiFetch(url, options = {}) {
                 })
               }
             } catch (error) {
-              if (error?.name === "AbortError") throw error
+              if (error?.name === "AbortError" || controller?.signal.aborted) throw error
               if (error instanceof ApiError) throw error
               // Fall through to the normal retry/unavailable handling.
             }
@@ -352,9 +360,34 @@ export async function apiFetch(url, options = {}) {
   }
 }
 
+/**
+ * @param {string} url
+ * @param {RequestInit & { dedupeKey?: string, cancelPrevious?: boolean }} [options]
+ */
 export async function apiRequest(url, options = {}) {
-  const response = await apiFetch(url, options)
-  const data = await parseResponseBody(response) ?? {}
+  const controller = options.signal || options.body instanceof FormData ? null : new AbortController()
+  let timer
+  const read = async () => {
+    const response = await apiFetch(url, controller ? { ...options, requestController: controller } : options)
+    return await parseResponseBody(response) ?? {}
+  }
+  let data
+  try {
+    if (controller) {
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const error = new ApiError('The request timed out. Please try again.', { status: 408 })
+          reject(error)
+          controller.abort(error)
+        }, API_JSON_DEADLINE_MS)
+      })
+      data = await Promise.race([read(), deadline])
+    } else {
+      data = await read()
+    }
+  } finally {
+    clearTimeout(timer)
+  }
   try {
     if (url === '/api/account-bootstrap' && data.account_created === true) {
       trackAdsConversion('signup', { transaction_id: data.user?.uid })

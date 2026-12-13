@@ -2,12 +2,14 @@
 from typing import Any, Dict, Optional
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 try:
+    from .creation_receipts import creation_receipt, replay_created_resource
     from .drafts import delete_project, list_projects, read_draft, save_draft
 except ImportError:
+    from creation_receipts import creation_receipt, replay_created_resource
     from drafts import delete_project, list_projects, read_draft, save_draft
 
 
@@ -88,9 +90,17 @@ def create_project_router(authenticate, get_database, validate_file_id, assert_u
         }
 
     @router.post("/api/projects/duplicate")
-    def duplicate_account_project(req: ProjectDuplicateRequest):
+    def duplicate_account_project(req: ProjectDuplicateRequest, request: Request):
         uid = authenticate(req.id_token)["uid"]
         db = database()
+        name = req.name.strip()
+        receipt = creation_receipt(db, uid, "project-duplicate", request.headers, [req.project_id, name])
+        existing = replay_created_resource(receipt)
+        if existing is not None:
+            previous = read_draft(db, uid, existing)
+            if not previous.get("draft"):
+                raise HTTPException(410, "The duplicated project was deleted")
+            return {"success": True, **previous}
         current = read_draft(db, uid, req.project_id)
         source = current.get("draft")
         if not source:
@@ -100,8 +110,8 @@ def create_project_router(authenticate, get_database, validate_file_id, assert_u
         duplicate = {
             **source,
             "projectId": duplicate_id,
-            "projectName": req.name.strip() or f"{source_name} copy",
+            "projectName": name or f"{source_name} copy",
         }
-        return {"success": True, **save_draft(db, uid, duplicate, 0, duplicate_id)}
+        return {"success": True, **save_draft(db, uid, duplicate, 0, duplicate_id, creation=receipt)}
 
     return router

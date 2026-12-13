@@ -13,7 +13,7 @@ describe('API authentication session boundaries', () => {
     fixture.auth.currentUser = { uid: 'alice', getIdToken: vi.fn().mockResolvedValue(token('alice')) }
     fixture.appCheck.mockResolvedValue('test-app-check')
   })
-  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
   it.each([200, 401])('rejects a late HTTP %s after switching accounts without refreshing B or logging it out', async (status) => {
     let release
@@ -42,6 +42,27 @@ describe('API authentication session boundaries', () => {
     expect(fixture.auth.currentUser.getIdToken).toHaveBeenCalledWith(true)
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(JSON.parse(fetch.mock.calls[1][1].body).id_token).toBe(token('alice'))
+  })
+
+  it('keeps the creation key across a token refresh', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 401 }))
+      .mockResolvedValueOnce(new Response('{"success":true}', { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    await apiRequest('/api/projects/duplicate', options())
+    const keys = fetch.mock.calls.map(([, request]) => request.headers.get('Idempotency-Key'))
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toBe(keys[0])
+  })
+
+  it('times out an unresponsive JSON request and aborts the fetch', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn(() => new Promise(() => {}))
+    vi.stubGlobal('fetch', fetch)
+    const result = expect(apiRequest('/api/workspaces')).rejects.toMatchObject({ status: 408 })
+    await vi.advanceTimersByTimeAsync(45_000)
+    await result
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true)
   })
 
   it('rejects an old account token before sending under a new active account', async () => {

@@ -194,7 +194,9 @@ export default function UserAccount() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
       body: JSON.stringify({ email: inviteEmail.trim(), role: 'member' }),
     })
-    setWorkspaceMessage(`Invite token (shown once): ${result.invite_token}`)
+    setWorkspaceMessage(result.replayed
+      ? 'This invite already exists. Create a new invite to generate a new token.'
+      : `Invite token (shown once): ${result.invite_token}`)
     setInviteEmail('')
   }
 

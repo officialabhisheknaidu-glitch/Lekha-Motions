@@ -29,6 +29,7 @@ try:
     from . import api_models
     from . import request_guards
     from . import optional_deps
+    from .creation_receipts import commit_creation, creation_receipt
 except ImportError:  # Direct execution from backend/ remains supported.
     import settings
     import app_state
@@ -39,6 +40,7 @@ except ImportError:  # Direct execution from backend/ remains supported.
     import api_models
     import request_guards
     import optional_deps
+    from creation_receipts import commit_creation, creation_receipt
 
 
 router = APIRouter()
@@ -174,7 +176,7 @@ def create_support_request(req: api_models.SupportRequest, request: Request, res
         "media_details": req.media_details.strip() if technical else "",
         "description": req.description.strip(),
     }
-    db.collection("support_requests").document(ticket_id).set({
+    record = {
         "ticket_id": ticket_id,
         **report,
         "status": "open",
@@ -183,7 +185,27 @@ def create_support_request(req: api_models.SupportRequest, request: Request, res
         "updated_at": received_at,
         "user_agent": "",
         "expire_at": observability._retention_deadline(365),
-    })
+    }
+    response.headers["Cache-Control"] = "private, no-store"
+    support_requests = db.collection("support_requests")
+    receipt = creation_receipt(db, email, "support-request", request.headers, report)
+    if receipt is None:
+        support_requests.document(ticket_id).set(record)
+    else:
+        def write(transaction):
+            transaction.create(support_requests.document(ticket_id), record)
+            return ticket_id
+
+        existing, created = commit_creation(db, receipt, write)
+        if not created:
+            saved = support_requests.document(existing).get()
+            if not saved.exists:
+                raise HTTPException(410, "The original ticket has been removed.")
+            original = saved.to_dict() or {}
+            return {
+                "success": True, "ticket_id": existing, "report": report,
+                **{key: original[key] for key in ("received_at", *deadlines)},
+            }
     observability._track_event("support_request_created", {
         "ticket_id": ticket_id,
         "issue_type": req.issue_type.strip(),
@@ -194,12 +216,23 @@ def create_support_request(req: api_models.SupportRequest, request: Request, res
         observability._send_alert(
             f"[Lekha Support] {ticket_id} — acknowledge by {deadlines['acknowledge_by']}, resolve by {deadlines['resolve_by']}"
         )
-    response.headers["Cache-Control"] = "private, no-store"
     return {"success": True, "ticket_id": ticket_id, "received_at": received_at, "report": report, **deadlines}
 
 
+def _limit_public_read(request: Request, group: str):
+    client = request_guards._client_rate_key(request)
+    allowed, retry_after, _remaining = request_guards._check_rate(
+        app_state._public_read_rate, f"{group}:{client}", settings.PUBLIC_READ_RATE_LIMIT, window=60,
+    )
+    if not allowed:
+        raise HTTPException(429, "Too many requests. Please try again shortly.",
+                            headers={"Retry-After": str(retry_after)})
+
+
 @router.get("/api/version")
-async def api_version():
+@router.get("/api/v1/version")
+async def api_version(request: Request):
+    await asyncio.to_thread(_limit_public_read, request, "version")
     return {
         "success": True,
         "version": settings.API_CURRENT_VERSION,
@@ -221,11 +254,6 @@ async def api_health():
         **settings.RELEASE_METADATA,
         "release": settings.APP_RELEASE,
     }
-
-
-@router.get("/api/v1/version")
-async def api_version_v1():
-    return await api_version()
 
 
 def _runtime_dependency_snapshot() -> Dict[str, Any]:
@@ -395,8 +423,9 @@ def feature_flags(request: Request):
 
 
 @router.get("/api/service-status")
-def service_status():
+def service_status(request: Request):
     """Unauthenticated so the app can show an accurate banner while paused."""
+    _limit_public_read(request, "service-status")
     controls = operator_controls._read_service_controls()
     return {
         "success": True,

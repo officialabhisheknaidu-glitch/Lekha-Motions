@@ -14,9 +14,11 @@ from google.cloud import firestore
 from pydantic import BaseModel, Field
 
 try:
+    from .creation_receipts import commit_creation, creation_receipt
     from .drafts import normalize_draft, normalize_project_id
     from .pagination import collection_page
 except ImportError:
+    from creation_receipts import commit_creation, creation_receipt
     from drafts import normalize_draft, normalize_project_id
     from pagination import collection_page
 
@@ -83,23 +85,34 @@ def create_workspace_router(
         principal = authenticate_request(request)
         uid = principal["uid"]
         db = database()
-        workspace_id = f"ws_{uuid.uuid4().hex}"
-        now = time.time()
         name = req.name.strip()
-        batch = db.batch()
-        workspace_ref = db.collection("workspaces").document(workspace_id)
-        member_ref = workspace_ref.collection("members").document(uid)
-        membership_ref = db.collection("users").document(uid).collection("workspace_memberships").document(workspace_id)
-        batch.set(workspace_ref, {
-            "workspace_id": workspace_id,
-            "name": name,
-            "owner_uid": uid,
-            "created_at": now,
-            "updated_at": now,
-        })
-        batch.set(member_ref, {"uid": uid, "email": principal.get("email", ""), "role": "owner", "joined_at": now})
-        batch.set(membership_ref, {"workspace_id": workspace_id, "name": name, "role": "owner", "joined_at": now})
-        batch.commit()
+        if not name:
+            raise HTTPException(422, "Workspace name is required")
+        receipt = creation_receipt(db, uid, "workspace-create", request.headers, [name])
+
+        def write(batch):
+            workspace_id = f"ws_{uuid.uuid4().hex}"
+            now = time.time()
+            workspace_ref = db.collection("workspaces").document(workspace_id)
+            member_ref = workspace_ref.collection("members").document(uid)
+            membership_ref = db.collection("users").document(uid).collection("workspace_memberships").document(workspace_id)
+            batch.set(workspace_ref, {
+                "workspace_id": workspace_id,
+                "name": name,
+                "owner_uid": uid,
+                "created_at": now,
+                "updated_at": now,
+            })
+            batch.set(member_ref, {"uid": uid, "email": principal.get("email", ""), "role": "owner", "joined_at": now})
+            batch.set(membership_ref, {"workspace_id": workspace_id, "name": name, "role": "owner", "joined_at": now})
+            return workspace_id
+
+        workspace_id, created = commit_creation(db, receipt, write)
+        if not created:
+            current = membership(db, workspace_id, uid)
+            return {"success": True, "workspace": {
+                "workspace_id": workspace_id, "name": name, "role": current["role"],
+            }}
         return {"success": True, "workspace": {"workspace_id": workspace_id, "name": name, "role": "owner"}}
 
     @router.get("/api/workspaces")
@@ -128,13 +141,15 @@ def create_workspace_router(
         uid = authenticate_request(request)["uid"]
         db = database()
         require_admin(db, workspace_id, uid)
+        email = str(req.email).strip().lower()
+        receipt = creation_receipt(db, uid, "workspace-invite", request.headers, [workspace_id, email, req.role])
         raw_token = secrets.token_urlsafe(32)
         token_hash = _token_hash(raw_token)
         invite_id = uuid.uuid4().hex
         record = {
             "invite_id": invite_id,
             "workspace_id": workspace_id,
-            "email": str(req.email).strip().lower(),
+            "email": email,
             "role": req.role,
             "invited_by": uid,
             "created_at": time.time(),
@@ -142,7 +157,20 @@ def create_workspace_router(
             "expire_at": datetime.now(timezone.utc) + timedelta(days=7),
             "accepted_at": None,
         }
-        db.collection("workspace_invites").document(token_hash).set(record)
+        invites = db.collection("workspace_invites")
+        if receipt is None:
+            invites.document(token_hash).set(record)
+        else:
+            def write(transaction):
+                transaction.create(invites.document(token_hash), record)
+                return token_hash
+
+            existing, created = commit_creation(db, receipt, write)
+            if not created:
+                saved = invites.document(existing).get()
+                if not saved.exists:
+                    raise HTTPException(410, "The original invite has expired")
+                return {"success": True, "invite": saved.to_dict(), "replayed": True}
         return {"success": True, "invite": record, "invite_token": raw_token}
 
     @router.post("/api/workspace-invites/accept")
@@ -152,34 +180,53 @@ def create_workspace_router(
         email = str(principal.get("email") or "").strip().lower()
         db = database()
         invite_ref = db.collection("workspace_invites").document(_token_hash(req.token))
-        snapshot = invite_ref.get()
-        invite = snapshot.to_dict() if snapshot.exists else None
-        if not invite or invite.get("accepted_at"):
-            raise HTTPException(404, "Workspace invite is invalid or already used")
-        if float(invite.get("expires_at") or 0) < time.time():
-            raise HTTPException(410, "Workspace invite expired")
-        if not email or email != invite.get("email"):
-            raise HTTPException(403, "Sign in with the email address that was invited")
-        workspace_id = invite["workspace_id"]
-        workspace_ref = db.collection("workspaces").document(workspace_id)
-        workspace = workspace_ref.get()
-        if not workspace.exists:
-            raise HTTPException(404, "Workspace no longer exists")
-        workspace_data = workspace.to_dict() or {}
-        now = time.time()
-        batch = db.batch()
-        batch.set(workspace_ref.collection("members").document(uid), {
-            "uid": uid, "email": email, "role": invite["role"], "joined_at": now,
-        })
-        batch.set(db.collection("users").document(uid).collection("workspace_memberships").document(workspace_id), {
-            "workspace_id": workspace_id,
-            "name": workspace_data.get("name", "Workspace"),
-            "role": invite["role"],
-            "joined_at": now,
-        })
-        batch.update(invite_ref, {"accepted_at": now, "accepted_by": uid})
-        batch.commit()
-        return {"success": True, "workspace_id": workspace_id, "role": invite["role"]}
+        if not email or principal.get("email_verified") is not True:
+            raise HTTPException(403, "Verify the email address that was invited")
+
+        @firestore.transactional
+        def accept(transaction):
+            snapshot = invite_ref.get(transaction=transaction)
+            invite = snapshot.to_dict() if snapshot.exists else None
+            if not invite:
+                raise HTTPException(404, "Workspace invite is invalid")
+            if email != invite.get("email"):
+                raise HTTPException(403, "Sign in with the email address that was invited")
+            accepted_by = invite.get("accepted_by")
+            if invite.get("accepted_at") and accepted_by != uid:
+                raise HTTPException(404, "Workspace invite was already used")
+            if not accepted_by and float(invite.get("expires_at") or 0) < time.time():
+                raise HTTPException(410, "Workspace invite expired")
+
+            workspace_id = invite["workspace_id"]
+            workspace_ref = db.collection("workspaces").document(workspace_id)
+            workspace = workspace_ref.get(transaction=transaction)
+            if not workspace.exists:
+                raise HTTPException(404, "Workspace no longer exists")
+            member_ref = workspace_ref.collection("members").document(uid)
+            member = member_ref.get(transaction=transaction)
+            if accepted_by == uid:
+                if not member.exists:
+                    raise HTTPException(410, "Invitation membership has ended")
+                return workspace_id, member.to_dict()["role"]
+
+            now = time.time()
+            role = invite["role"]
+            if member.exists:
+                role = member.to_dict()["role"]
+            else:
+                transaction.set(member_ref, {"uid": uid, "email": email, "role": role, "joined_at": now})
+                membership_ref = db.collection("users").document(uid).collection("workspace_memberships").document(workspace_id)
+                transaction.set(membership_ref, {
+                    "workspace_id": workspace_id,
+                    "name": (workspace.to_dict() or {}).get("name", "Workspace"),
+                    "role": role,
+                    "joined_at": now,
+                })
+            transaction.update(invite_ref, {"accepted_at": now, "accepted_by": uid})
+            return workspace_id, role
+
+        workspace_id, role = accept(db.transaction())
+        return {"success": True, "workspace_id": workspace_id, "role": role}
 
     @router.delete("/api/workspaces/{workspace_id}/members/{member_uid}")
     def remove_member(workspace_id: str, member_uid: str, request: Request):

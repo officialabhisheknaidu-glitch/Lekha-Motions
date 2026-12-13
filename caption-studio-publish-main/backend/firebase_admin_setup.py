@@ -4,6 +4,7 @@ import hashlib
 import math
 import threading
 import time
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 import firebase_admin
 from firebase_admin import credentials, auth, firestore
@@ -69,6 +70,20 @@ S3_UPLOAD_PART_BYTES = 8 * 1024 * 1024
 S3_UPLOAD_PART_URL_SECONDS = 3600
 S3_MAX_PARTS_PER_SIGN_REQUEST = 32
 
+class UnsafeFirebaseConfiguration(RuntimeError):
+    pass
+
+
+def _assert_development_firebase_target(project_id, bucket_name):
+    mode = (os.environ.get("APP_ENV") or os.environ.get("ENV") or "").strip().lower()
+    if mode not in {"development", "dev", "local"}:
+        return
+    manifest = Path(__file__).resolve().parents[1] / "public" / "__" / "firebase" / "init.json"
+    production = json.loads(manifest.read_text(encoding="utf-8"))
+    if project_id == production["projectId"] or (bucket_name and bucket_name == production.get("storageBucket")):
+        raise UnsafeFirebaseConfiguration("Local development requires a separate Firebase project and bucket.")
+
+
 def init_firebase():
     # Only initialize if it hasn't been initialized yet
     if not firebase_admin._apps:
@@ -83,9 +98,12 @@ def init_firebase():
             try:
                 cred_dict = json.loads(service_account_str)
                 cred = credentials.Certificate(cred_dict)
+                _assert_development_firebase_target(cred.project_id, bucket_name)
                 firebase_admin.initialize_app(cred, opts)
                 print(f"Firebase Admin initialized from env var. Bucket: {bucket_name or 'none'}")
                 return
+            except UnsafeFirebaseConfiguration:
+                raise
             except Exception as e:
                 print(f"Failed to initialize from env var: {e}")
 
@@ -98,9 +116,12 @@ def init_firebase():
             else:
                 try:
                     cred = credentials.Certificate(service_account_path)
+                    _assert_development_firebase_target(cred.project_id, bucket_name)
                     firebase_admin.initialize_app(cred, opts)
                     print(f"Firebase Admin initialized from FIREBASE_SERVICE_ACCOUNT_PATH. Bucket: {bucket_name or 'none'}")
                     return
+                except UnsafeFirebaseConfiguration:
+                    raise
                 except Exception as e:
                     print(f"Failed to initialize from FIREBASE_SERVICE_ACCOUNT_PATH: {e}")
 

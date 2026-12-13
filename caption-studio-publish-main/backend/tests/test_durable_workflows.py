@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch, AsyncMock, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from google.api_core.exceptions import Aborted
 from transcription_jobs import TranscriptionJobs
@@ -22,6 +22,8 @@ from editor_preferences import (
     save_editor_preferences,
 )
 import main
+from workspace_api import create_workspace_router
+from project_api import create_project_router
 
 
 class MemoryDatabase:
@@ -71,6 +73,101 @@ class Tx:
     def set(self, ref, data): ref.set(data)
     def update(self, ref, data): ref.update(data)
     def delete(self, ref): ref.delete()
+
+
+class CreationSafetyTests(unittest.TestCase):
+    def setUp(self):
+        self.db = MemoryDatabase()
+        self.principal = {"uid": "a", "email": "a@example.com", "email_verified": True}
+        app = FastAPI()
+        app.include_router(create_workspace_router(
+            authenticate_request=lambda _request: self.principal,
+            get_database=lambda: self.db,
+            assert_upload_owner=Mock(), validate_file_id=Mock(),
+            find_upload=Mock(), signed_upload_url=Mock(),
+        ))
+        app.include_router(create_project_router(
+            authenticate=lambda _token: self.principal,
+            get_database=lambda: self.db, validate_file_id=Mock(), assert_upload_owner=Mock(),
+        ))
+        app.include_router(main.system_api.router)
+        self.client = TestClient(app)
+        self.headers = {"Idempotency-Key": "creation-test"}
+
+    def test_workspace_creation_replays_and_rejects_changed_data(self):
+        with patch.object(main.firestore, "transactional", self.db.transactional):
+            first = self.client.post("/api/workspaces", headers=self.headers, json={"name": "Team"})
+            again = self.client.post("/api/workspaces", headers=self.headers, json={"name": " Team "})
+            conflict = self.client.post("/api/workspaces", headers=self.headers, json={"name": "Other"})
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(again.json(), first.json())
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(len(list(self.db.collection("workspaces").stream())), 1)
+
+    def test_concurrent_project_duplicate_replays_and_does_not_recreate_a_deleted_copy(self):
+        source = {"project_id": "test-project", "draft": {"projectName": "Example", "fileId": "test-file", "captions": []}}
+        self.db.data["users/a/projects/test-project"] = source
+        request = {"project_id": "test-project"}
+        route = "/api/projects/duplicate"
+        with patch.object(main.firestore, "transactional", self.db.transactional):
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                copies = list(pool.map(lambda _: self.client.post(route, headers=self.headers, json=request), range(3)))
+            self.assertEqual([response.status_code for response in copies], [200, 200, 200])
+            copy_ids = {response.json()["project_id"] for response in copies}
+            self.assertEqual(len(copy_ids), 1)
+            duplicate = copy_ids.pop()
+            self.assertNotEqual(duplicate, "test-project")
+            delete_project(self.db, "a", duplicate)
+            self.assertEqual(self.client.post(route, headers=self.headers, json=request).status_code, 410)
+
+    def test_invite_replay_keeps_token_private_and_acceptance_preserves_owner(self):
+        with patch.object(main.firestore, "transactional", self.db.transactional):
+            created = self.client.post("/api/workspaces", headers=self.headers, json={"name": "Team"})
+            workspace_id = created.json()["workspace"]["workspace_id"]
+            url = f"/api/workspaces/{workspace_id}/invites"
+            invite = self.client.post(url, headers=self.headers, json={"email": "a@example.com"})
+            resent = self.client.post(url, headers=self.headers, json={"email": "a@example.com"})
+            token = invite.json()["invite_token"]
+            self.assertTrue(resent.json()["replayed"])
+            self.assertNotIn(token, str(self.db.data))
+            self.assertNotIn("invite_token", resent.json())
+
+            self.principal["email_verified"] = False
+            accept_url = "/api/workspace-invites/accept"
+            self.assertEqual(self.client.post(accept_url, json={"token": token}).status_code, 403)
+            self.principal["email_verified"] = True
+            accepted = self.client.post(accept_url, json={"token": token})
+            repeat = self.client.post(accept_url, json={"token": token})
+            self.assertEqual(accepted.json()["role"], "owner")
+            self.assertEqual(accepted.json(), repeat.json())
+            self.principal["uid"] = "b"
+            self.assertEqual(self.client.post(accept_url, json={"token": token}).status_code, 404)
+
+    def test_support_replays_the_original_acknowledgement_and_alerts_once(self):
+        report = {"account_email": "a@example.com", "issue_type": "Other", "description": "Please help me with this test issue"}
+        with patch.object(main.firestore, "transactional", self.db.transactional), \
+             patch.object(main.system_api.firebase_admin_setup, "get_db", return_value=self.db), \
+             patch.object(main.system_api.observability, "_track_event"), \
+             patch.object(main.system_api.observability, "_send_alert") as alert, \
+             patch.object(main.system_api.request_guards, "_check_rate", return_value=(True, 0, 1)):
+            first = self.client.post("/api/support-request", headers=self.headers, json=report)
+            again = self.client.post("/api/support-request", headers=self.headers, json=report)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json(), again.json())
+        self.assertEqual(again.headers["Cache-Control"], "private, no-store")
+        alert.assert_called_once()
+        self.assertEqual(len(list(self.db.collection("support_requests").stream())), 1)
+
+    def test_version_aliases_share_the_limit_and_health_stays_available(self):
+        with patch.object(main.system_api.request_guards, "_check_rate", return_value=(False, 30, 0)) as guard:
+            for path in ["/api/version", "/api/v1/version", "/api/service-status"]:
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 429, path)
+                self.assertEqual(response.headers["Retry-After"], "30")
+            self.assertEqual(self.client.get("/api/health").status_code, 200)
+        self.assertEqual(guard.call_count, 3)
+        self.assertEqual(guard.call_args_list[0], guard.call_args_list[1])
+        self.assertNotEqual(guard.call_args_list[1], guard.call_args_list[2])
 
 
 class DurableWorkflowTests(unittest.TestCase):

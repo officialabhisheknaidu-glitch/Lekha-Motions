@@ -30,7 +30,7 @@ try:
     from . import email_policy
     from . import transactional_email
     from .transcription_jobs import TranscriptionJobs
-    from .drafts import list_projects, read_draft
+    from .drafts import read_project_payloads
     from .editor_preferences import read_editor_preferences
 except ImportError:  # Direct execution from backend/ remains supported.
     import settings
@@ -44,7 +44,7 @@ except ImportError:  # Direct execution from backend/ remains supported.
     import email_policy
     import transactional_email
     from transcription_jobs import TranscriptionJobs
-    from drafts import list_projects, read_draft
+    from drafts import read_project_payloads
     from editor_preferences import read_editor_preferences
 
 
@@ -552,8 +552,7 @@ def account_export(req: AccountExportRequest):
     # collections. Keep exports useful there while including every project and
     # portable editor preference whenever nested document access is available.
     has_nested_account_storage = hasattr(user_ref.collection("projects"), "document")
-    project_rows = list_projects(db, uid) if has_nested_account_storage else []
-    projects = [read_draft(db, uid, row["project_id"]) for row in project_rows]
+    projects = [payload for _, payload in read_project_payloads(db, uid)] if has_nested_account_storage else []
     editor_preferences = read_editor_preferences(db, uid) if has_nested_account_storage else {
         "brand_kits": [], "glossary_terms": [], "updated_at": "", "exists": False,
     }

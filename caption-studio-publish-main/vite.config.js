@@ -185,6 +185,12 @@ function publicHtmlPlugin(env) {
 
 export default defineConfig(({ mode, command, isPreview }) => {
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
+  if (command === 'serve' && !isPreview && mode !== 'test' && env.VITE_FIREBASE_PROJECT_ID) {
+    const production = JSON.parse(readFileSync(new URL('./public/__/firebase/init.json', import.meta.url), 'utf8'))
+    if (String(env.VITE_FIREBASE_PROJECT_ID).trim() === production.projectId) {
+      throw new Error('Local development requires a separate Firebase project. Set the development Firebase variables or clear them to run without Firebase.')
+    }
+  }
   const buildRelease = resolveBuildRelease(env)
   const isProductionBuild = command === 'build' && mode === 'production'
   if (isProductionBuild && !env.VITE_API_BASE_URL && env.VITE_ALLOW_SAME_ORIGIN_API !== '1') {

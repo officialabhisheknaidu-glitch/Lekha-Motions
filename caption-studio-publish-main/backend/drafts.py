@@ -9,6 +9,11 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from google.cloud import firestore
 
+try:
+    from .creation_receipts import replay_created_resource, store_created_resource
+except ImportError:
+    from creation_receipts import replay_created_resource, store_created_resource
+
 
 PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 MAX_PROJECTS_PER_ACCOUNT = 100
@@ -102,23 +107,29 @@ def _legacy_current_ref(db, uid):
     return db.collection("users").document(uid).collection("drafts").document("current")
 
 
-def list_projects(db, uid, limit=100):
-    rows = []
+def read_project_payloads(db, uid, limit=100):
     query = db.collection("users").document(uid).collection("projects").limit(
         max(1, min(int(limit), MAX_PROJECTS_PER_ACCOUNT))
     )
-    for snapshot in query.stream():
-        data = snapshot.to_dict() or {}
+    projects = [
+        (getattr(snapshot, "id", "") or str(snapshot.reference.path).rsplit("/", 1)[-1], snapshot.to_dict() or {})
+        for snapshot in query.stream()
+    ]
+    projects.sort(key=lambda project: str(project[1].get("saved_at") or ""), reverse=True)
+    return projects
+
+
+def list_projects(db, uid, limit=100):
+    rows = []
+    for project_id, data in read_project_payloads(db, uid, limit):
         draft = data.get("draft") or {}
-        snapshot_id = getattr(snapshot, "id", "") or str(snapshot.reference.path).rsplit("/", 1)[-1]
         rows.append({
-            "project_id": snapshot_id,
+            "project_id": project_id,
             "name": draft.get("projectName") or draft.get("originalFileName") or "Untitled project",
             "revision": int(data.get("revision") or 0),
             "saved_at": data.get("saved_at"),
             "file_id": draft.get("fileId") or "",
         })
-    rows.sort(key=lambda row: str(row.get("saved_at") or ""), reverse=True)
     return rows
 
 
@@ -146,7 +157,7 @@ def read_draft(db, uid, project_id=""):
     return migrated
 
 
-def save_draft(db, uid, value, expected_revision, project_id=""):
+def save_draft(db, uid, value, expected_revision, project_id="", *, creation=None):
     draft = normalize_draft(value)
     project_id = normalize_project_id(project_id or draft.get("projectId"), create=True)
     draft["projectId"] = project_id
@@ -162,6 +173,12 @@ def save_draft(db, uid, value, expected_revision, project_id=""):
         snapshot = current.get(transaction=tx)
         if deleted or not account.exists:
             raise HTTPException(409, "Account is unavailable for cloud saving")
+        existing = replay_created_resource(creation, transaction=tx)
+        if existing is not None:
+            replay = _project_ref(db, uid, existing).get(transaction=tx)
+            if not replay.exists:
+                raise HTTPException(410, "The duplicated project was deleted")
+            return replay.to_dict()
         previous = snapshot.to_dict() if snapshot.exists else {"revision": 0}
         if previous.get("digest") == digest:
             return previous
@@ -188,6 +205,7 @@ def save_draft(db, uid, value, expected_revision, project_id=""):
             "snapshot_at": now.isoformat() if write_snapshot else last_snapshot_at,
         }
         tx.set(current, payload)
+        store_created_resource(tx, creation, project_id)
         if write_snapshot:
             slot = str(snapshot_count % RECOVERY_SNAPSHOTS)
             tx.set(current.collection("revisions").document(slot), payload)

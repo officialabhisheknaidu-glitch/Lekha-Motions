@@ -395,6 +395,7 @@ DETECT_LANGUAGE_SHARED_NETWORK_RATE_LIMIT = 200
 CAPTION_EMOTION_USER_RATE_LIMIT = 20
 CAPTION_EMOTION_SHARED_NETWORK_RATE_LIMIT = 300
 
+PUBLIC_READ_RATE_LIMIT = 120  # max public version or status reads per minute per IP
 ANALYTICS_RATE_LIMIT = 120  # max client analytics events per hour per IP
 
 SUPPORT_RATE_LIMIT = 5  # max public support submissions per hour per IP

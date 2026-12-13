@@ -83,6 +83,7 @@ _process_rate: Dict[str, list] = {}
 _detect_language_rate: Dict[str, list] = {}
 _caption_emotion_rate: Dict[str, list] = {}
 _analytics_rate: Dict[str, list] = {}
+_public_read_rate: Dict[str, list] = {}
 _support_rate: Dict[str, list] = {}
 _draft_save_rate: Dict[str, list] = {}
 _resource_creation_rate: Dict[str, list] = {}
@@ -119,6 +120,7 @@ _RATE_LIMIT_NAMESPACES = (
     (_detect_language_rate, "detect-language"),
     (_caption_emotion_rate, "caption-emotion"),
     (_analytics_rate, "analytics"),
+    (_public_read_rate, "public-read"),
     (_support_rate, "support"),
     (_draft_save_rate, "draft-save"),
     (_resource_creation_rate, "resource-creation"),

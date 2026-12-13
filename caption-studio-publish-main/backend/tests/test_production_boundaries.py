@@ -335,7 +335,7 @@ class ProductionBoundaryTests(unittest.TestCase):
         db = SimpleNamespace(collection=lambda name: SimpleNamespace(document=lambda uid: Ref(name, uid)))
         with (patch.object(main.settings, "_IS_PRODUCTION", True), patch.object(main.firebase_admin_setup, "get_db", return_value=db),
               patch.object(main.firebase_admin_setup, "verify_token", return_value={"uid": "owner"}),
-              patch.object(main.account_api, "read_draft", return_value={"revision": 0, "draft": None}),
+              patch.object(main.account_api, "read_project_payloads", return_value=[]),
               patch.object(main.request_security, "_assert_tenant_access"), patch.object(main.observability, "_audit_action")):
             response = TestClient(main.app).post("/api/account-export", json={"id_token": "owner-token"})
         self.assertEqual(response.status_code, 200)
