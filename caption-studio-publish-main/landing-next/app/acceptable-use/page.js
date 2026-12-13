@@ -9,6 +9,7 @@ export const metadata = pageMetadata({
 })
 
 const sections = [
+  ['Personal data of children', 'Only adults may use the editor. Do not submit media or text identifying anyone under 18, including through their face, name or voice. Report child data through Help & Support.'],
   ['Rights and consent', 'Upload only media you own or are authorized to process. Obtain any permissions required from speakers, performers, subjects, or rights holders.'],
   ['Prohibited content', 'Do not use the Service for unlawful material, sexual exploitation, non-consensual intimate imagery, credible threats, targeted harassment, fraud, impersonation, or content that infringes another person’s rights.'],
   ['Platform integrity', 'Do not bypass quotas, probe other accounts, distribute malware, automate abusive traffic, interfere with service operation, or attempt unauthorized access.'],
@@ -21,7 +22,7 @@ export default function AcceptableUsePage() {
     <>
       <PageHero eyebrow="Legal" title="Acceptable use policy" description="Rules that protect creators, rights holders, customers, and the service." />
       <article className="legal-content container narrow">
-        <p className="legal-date">Version 2026-09-02 • Effective September 2, 2026</p>
+        <p className="legal-date">Version 2026-12-11 • Effective December 11, 2026</p>
         {sections.map(([title, body]) => <section key={title}><h2>{title}</h2><p>{body}</p></section>)}
         <p className="legal-crosslink">See also our <Link href="/terms/">Terms and Conditions</Link> and <Link href="/privacy/">Privacy Policy</Link>.</p>
       </article>

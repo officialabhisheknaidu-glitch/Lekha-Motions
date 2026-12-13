@@ -7,6 +7,10 @@ const abuseEmail = import.meta.env.VITE_ABUSE_EMAIL || supportEmail
 
 const prohibited = [
   {
+    title: 'Personal data of children',
+    body: 'Only adults may use the editor. Do not submit media or text identifying anyone under 18, including through their face, name or voice. Report child data through Help & Support.',
+  },
+  {
     title: 'Content you do not have the rights to',
     body: 'Do not upload video or audio you do not own or have permission to process. You are responsible for holding the necessary rights and consents for everything you put through the service, including the voices and faces of people appearing in it.',
   },
@@ -49,7 +53,7 @@ export default function AcceptableUsePolicy() {
       active="acceptable-use"
       eyebrow="Legal"
       title="Acceptable Use Policy"
-      description="Version 2026-07-26 · Last updated: July 26, 2026"
+      description="Version 2026-12-11 · Last updated: December 11, 2026"
       pageCode="05"
       accent="#E4572E"
       accentGlow="rgba(228, 87, 46, 0.16)"

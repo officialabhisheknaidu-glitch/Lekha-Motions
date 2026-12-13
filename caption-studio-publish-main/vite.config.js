@@ -3,6 +3,10 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 import { execFileSync, spawn } from 'node:child_process'
 import http from 'node:http'
+import { readFileSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
+import { appPages, publicPages } from './src/lib/seo.js'
+import { canonicalPublicPath } from './src/lib/publicRoutes.js'
 import { releaseMetadata } from './scripts/release-metadata.mjs'
 
 const backendTarget = process.env.VITE_BACKEND_PROXY_TARGET || 'http://127.0.0.1:8000'
@@ -22,7 +26,7 @@ const baseSecurityHeaders = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(self)',
   'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
 }
-const productionCsp = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'sha256-1gnglriTAzYZvlRWqCHR2mF0f7+bD/Fa81yp1sxeRHY=' 'sha256-6Zb8YKJfLcbKsUQ63xwATFUidfH33DIz8exmH2N4JQA=' 'sha256-n/U8/sMIxQIk9Tq8w0sxdABxX12K2uyX7Rg53kC4hG8=' 'sha256-0Yhx7ujCT2oB6sUOoPV8NkUo+9uAL/TdeGuUqdHUbqc=' https://browser.sentry-cdn.com https://apis.google.com https://www.google.com https://www.gstatic.com https://checkout.razorpay.com; frame-src https://www.google.com https://recaptcha.google.com https://*.razorpay.com https://*.firebaseapp.com; connect-src 'self' https://api.lekhacaptions.com https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://*.razorpay.com https://*.sentry.io https://www.google.com https://www.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com"
+const productionCsp = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'sha256-1gnglriTAzYZvlRWqCHR2mF0f7+bD/Fa81yp1sxeRHY=' 'sha256-6Zb8YKJfLcbKsUQ63xwATFUidfH33DIz8exmH2N4JQA=' 'sha256-n/U8/sMIxQIk9Tq8w0sxdABxX12K2uyX7Rg53kC4hG8=' 'sha256-0Yhx7ujCT2oB6sUOoPV8NkUo+9uAL/TdeGuUqdHUbqc=' https://browser.sentry-cdn.com https://apis.google.com https://www.google.com https://www.gstatic.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.googleadservices.com; frame-src 'self' https://www.google.com https://recaptcha.google.com https://*.razorpay.com https://*.firebaseapp.com; connect-src 'self' https://*.r2.cloudflarestorage.com https://api.lekhacaptions.com https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://*.razorpay.com https://*.sentry.io https://www.google.com https://www.gstatic.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://ad.doubleclick.net; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com"
 
 function isLocalBackendTarget() {
   return ['localhost', '127.0.0.1'].includes(backendUrl.hostname)
@@ -141,7 +145,45 @@ function releaseMetadataPlugin(release, metadata) {
   }
 }
 
-export default defineConfig(({ mode, command }) => {
+function publicHtmlPlugin(env) {
+  let config
+  return {
+    name: 'lekha-public-html',
+    configResolved(resolved) { config = resolved },
+    async writeBundle(options) {
+      if (config.build.ssr) return
+      const dir = path.resolve(config.root, options.dir || config.build.outDir)
+      // Keep the dev seed and editor test fixture available to local Vite servers only.
+      const fixtures = new Set(['dev-sample.mov', 'launch-video.mp4'])
+      await cp(config.publicDir, dir, {
+        recursive: true,
+        filter: source => !fixtures.has(path.relative(config.publicDir, source).toLowerCase()),
+      })
+      const { prerender } = await import('./scripts/prerender.mjs')
+      await prerender({ root: config.root, mode: config.mode, env, dir })
+    },
+    // Match production for HTML navigations. Let Vite serve real non-HTML
+    // files, including verification files and the OAuth handler.
+    configurePreviewServer(server) {
+      const dir = path.resolve(config.root, config.build.outDir)
+      const missingPage = readFileSync(path.join(dir, '404.html'))
+      server.middlewares.use((req, res, next) => {
+        if (!['GET', 'HEAD'].includes(req.method)) return next()
+        const url = new URL(req.url, 'http://localhost')
+        const route = canonicalPublicPath(url.pathname) || url.pathname.toLowerCase().replace(/\/+$/, '')
+        if (route && (publicPages[route] || appPages[route])) {
+          req.url = (route === '/' ? '/index' : route) + '.html' + url.search
+          return next()
+        }
+        if (/\.[^/]+$/.test(url.pathname) || url.pathname.startsWith('/__/')) return next()
+        res.writeHead(404, { ...config.preview.headers, 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(req.method === 'HEAD' ? undefined : missingPage)
+      })
+    },
+  }
+}
+
+export default defineConfig(({ mode, command, isPreview }) => {
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
   const buildRelease = resolveBuildRelease(env)
   const isProductionBuild = command === 'build' && mode === 'production'
@@ -171,8 +213,11 @@ export default defineConfig(({ mode, command }) => {
   }
 
   return {
-  plugins: [backendAutostartPlugin(), releaseMetadataPlugin(buildRelease, releaseMetadata(env, 'editor', isProductionBuild)), react()],
+  appType: isPreview ? 'mpa' : 'spa',
+  plugins: [publicHtmlPlugin(env), backendAutostartPlugin(), releaseMetadataPlugin(buildRelease, releaseMetadata(env, 'editor', isProductionBuild)), react()],
   build: {
+    copyPublicDir: false, // publicHtmlPlugin copies the filtered directory before rendering.
+    manifest: true,
     // Hidden maps exist only to be uploaded to Sentry; scripts/upload-sentry-sourcemaps.mjs deletes them.
     sourcemap: String(env.SENTRY_SOURCEMAP_AUTH_TOKEN || '').trim() ? 'hidden' : false,
     rollupOptions: {

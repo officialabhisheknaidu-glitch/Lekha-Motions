@@ -2,11 +2,7 @@ import { Link } from 'react-router-dom'
 import { Check, X } from 'lucide-react'
 import SupportPageShell from '@/components/support/SupportPageShell'
 
-const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || 'support@lekhacaptions.com'
-const legalBusinessName = import.meta.env.VITE_LEGAL_BUSINESS_NAME || 'Lekha Captions'
-const legalBusinessAddress = import.meta.env.VITE_LEGAL_BUSINESS_ADDRESS || 'Business address available from support'
-const grievanceOfficerName = import.meta.env.VITE_GRIEVANCE_OFFICER_NAME || 'Grievance Officer'
-const grievanceEmail = import.meta.env.VITE_GRIEVANCE_EMAIL || supportEmail
+import { deletionNotice, grievanceEmail, grievanceOfficerName, legalBusinessAddress, legalBusinessName, supportEmail } from '@/lib/business'
 
 const eligible = [
   'You were charged twice for the same plan or top-up.',
@@ -26,12 +22,12 @@ const notEligible = [
 
 const steps = [
   {
-    title: 'Email us',
-    body: `Write to ${supportEmail} from the email address registered on your Lekha Captions account. Include the Razorpay payment ID and a short description of what happened.`,
+    title: 'Open a refund ticket',
+    body: `Use your account email and describe what happened. Include the Razorpay payment ID if available. Save the ticket ID and download a copy of your request. You can also email ${supportEmail}.`,
   },
   {
     title: 'We review',
-    body: 'We check the payment, your account usage, and any related job or error logs. We acknowledge complaints within 48 hours and aim to resolve them within one month. Most requests receive an initial human response within one business day.',
+    body: 'We check the payment, your account usage, and any related job or error logs. We acknowledge complaints within 48 hours and aim to resolve them within one month.',
   },
   {
     title: 'We decide',
@@ -50,7 +46,7 @@ const sections = [
   },
   {
     title: 'Cancelling',
-    body: 'You can stop using Lekha Captions at any time, and you will not be charged again. Your paid features remain available until the end of the period you already paid for. Cancelling or stopping use does not by itself refund an earlier payment — refunds follow the eligibility rules on this page. Deleting your account is a separate action from ending a plan, and it permanently removes your data.',
+    body: 'You can stop using Lekha Captions at any time, and you will not be charged again. Your paid features remain available until the end of the period you already paid for. Cancelling or stopping use does not by itself refund an earlier payment — refunds follow the eligibility rules on this page. Deleting your account is separate from ending your plan. ' + deletionNotice,
   },
   {
     title: 'Credits and expiry',
@@ -72,7 +68,7 @@ export default function RefundPolicy() {
       active="refunds"
       eyebrow="Legal"
       title="Refund & Cancellation Policy"
-      description="Version 2026-09-02 · Last updated: September 2, 2026"
+      description="Version 2026-12-11 · Updated December 11, 2026"
       pageCode="04"
       accent="#4F8EF7"
       accentGlow="rgba(79, 142, 247, 0.17)"
@@ -82,10 +78,9 @@ export default function RefundPolicy() {
         <section className="mb-16 max-w-3xl">
           <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#171713]/70">Summary / 00</p>
           <p className="mt-5 text-lg leading-9 text-[#171713]/70">
-            Lekha Captions plans do not auto-renew, so you will never be charged unexpectedly. If we took your money
-            and did not deliver, we refund it. If a job failed because of us, we make it right. Email{' '}
-            <a className="font-semibold text-[#1E4FA8] hover:underline" href={`mailto:${supportEmail}`}>{supportEmail}</a>{' '}
-            and a human will read it.
+            Lekha Captions plans do not auto-renew. If you were charged twice or did not receive what you paid for,{' '}
+            <Link className="font-semibold text-[#1E4FA8] underline" to="/helpandsupport?topic=refund">request a refund</Link>.
+            Save your ticket ID so you can follow up.
           </p>
           <p className="mt-4 text-sm leading-7 text-[#171713]/70">
             Seller: {legalBusinessName} · {legalBusinessAddress}

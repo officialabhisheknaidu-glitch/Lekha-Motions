@@ -38,6 +38,18 @@ describe('analytics consent', () => {
     expect(getAnalyticsConsent()).toBe('')
   })
 
+  it('responds to withdrawal from other tabs and unsubscribes on cleanup', () => {
+    const listener = vi.fn()
+    const stop = onAnalyticsConsentChange(listener)
+    const key = 'lekha.analytics-consent.adult.v2'
+    localStorage.setItem(key, 'denied')
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'denied' }))
+    expect(listener).toHaveBeenCalledWith('denied')
+    stop()
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
   it('ignores unknown values', () => {
     setAnalyticsConsent('maybe')
     expect(getAnalyticsConsent()).toBe('')

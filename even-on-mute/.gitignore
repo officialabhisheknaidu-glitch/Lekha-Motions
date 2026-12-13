@@ -1,0 +1,15 @@
+# The delivery folder and source media are local working files.
+/vendor/
+/__pycache__/
+/Delivery/
+*.html
+*.log
+*.txt
+*.mp3
+*.mp4
+*.png
+*.jpg
+*.wav
+*.ttf
+*.ok
+!Anton-license.txt

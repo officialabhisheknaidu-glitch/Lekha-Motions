@@ -10,7 +10,7 @@ import re
 import uuid
 
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 
 try:
@@ -22,6 +22,7 @@ try:
     from . import media_records
     from . import api_models
     from . import account_api
+    from . import export_stream, media_storage
 except ImportError:  # Direct execution from backend/ remains supported.
     import settings
     import app_state
@@ -31,6 +32,7 @@ except ImportError:  # Direct execution from backend/ remains supported.
     import media_records
     import api_models
     import account_api
+    import export_stream, media_storage
 
 
 router = APIRouter()
@@ -66,9 +68,15 @@ def delete_user_file(req: account_api.DeleteFileRequest):
     account_api._mark_history_item_deleting_transactionally(db, user_ref, req.file_id)
 
     failed_cloud_paths = []
+    # The visible five entries can omit older renders of this same source.
+    # Only sweep the verified owner's exact source prefix on explicit deletion.
+    if firebase_admin_setup.s3_is_configured() or firebase_admin_setup.get_storage_bucket():
+        if firebase_admin_setup.delete_user_exports(uid, file_id=req.file_id) is None:
+            failed_cloud_paths.append("source exports")
     for item in matching_items:
         remote_path = item.get('firebase_path')
-        if remote_path and not firebase_admin_setup.delete_from_firebase_storage(remote_path):
+        if remote_path and (not remote_path.startswith(f"exports/{uid}/export_{req.file_id}")
+                            or not firebase_admin_setup.delete_from_firebase_storage(remote_path)):
             failed_cloud_paths.append(remote_path)
     if failed_cloud_paths:
         observability._json_log("error", "delete_file_storage_cleanup_failed", uid=uid, file_id=req.file_id, count=len(failed_cloud_paths))
@@ -161,7 +169,7 @@ def refresh_uploaded_media_url(req: api_models.MediaUrlRequest):
 
 
 @router.get("/api/media/export/{filename}")
-def serve_exported_media(filename: str, token: str = ""):
+def serve_exported_media(filename: str, token: str = "", delivery: str = "direct", request: Request = None):
     if not re.match(r"^export_[a-f0-9-]{36}_[a-f0-9]{12}\.mp4$", filename or ""):
         raise HTTPException(status_code=400, detail="Invalid export filename")
     payload = media_records._verify_media_token(token, "export")
@@ -169,6 +177,16 @@ def serve_exported_media(filename: str, token: str = ""):
     if payload.get("filename") != filename:
         raise HTTPException(status_code=403, detail="Media token does not match this export")
     download_filename = str(payload.get("download_filename") or filename)
+    if delivery not in ("direct", "alternate"):
+        raise HTTPException(status_code=400, detail="Invalid download delivery")
+    if delivery == "alternate" and media_storage.is_configured():
+        uid = str(payload.get("uid") or "")
+        if not uid or "/" in uid or "\\" in uid:
+            raise HTTPException(status_code=403, detail="Invalid export owner")
+        return export_stream.stream_export(
+            f"exports/{uid}/{filename}", download_filename,
+            request.headers.get("range") if request else None,
+        )
     direct_url = (firebase_admin_setup.signed_export_download_url(f"exports/{payload['uid']}/{filename}", 600, download_filename)
                   if payload.get("download_filename") else firebase_admin_setup.signed_export_download_url(f"exports/{payload['uid']}/{filename}"))
     if direct_url:

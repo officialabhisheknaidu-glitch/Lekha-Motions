@@ -20,7 +20,7 @@ export default function CookieConsentBanner() {
     >
       <h2 id="cookie-consent-title" className="text-sm font-semibold">Optional measurement cookies</h2>
       <p className="mt-2 text-sm leading-relaxed text-gray-300">
-        With your permission, Google Analytics measures site use and Google Ads measures sign-ups and purchases from ads. These optional cookies stay off until you accept. We do not enable personalized advertising.
+        With your permission, Lekha and Google Analytics measure site use. Google Ads measures sign-ups and purchases from ads. Only adults may opt in. Personalized ads stay off.
         {' '}<Link to="/PrivacyPolicy" className="text-[#F5A623] underline underline-offset-2">Privacy Policy</Link>
       </p>
       <div className="mt-4 flex gap-3">
@@ -36,7 +36,7 @@ export default function CookieConsentBanner() {
           onClick={() => { setAdsConsent('granted'); setAnalyticsConsent('granted') }}
           className="flex-1 rounded-lg border border-white/20 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
         >
-          Accept
+          I’m 18+ and accept
         </button>
       </div>
     </section>

@@ -415,6 +415,9 @@ RESERVED_SERVER_ANALYTICS_EVENTS = frozenset({
     "upload_rejected_daily_quota",
     "upload_discarded",
     "account_signup",
+    "repeat_export",
+    "repeat_plan_purchase",
+    "topup_purchase",
     "account_activation",
     "upload_success",
     "export_success",
@@ -453,7 +456,8 @@ CLIENT_ANALYTICS_EVENTS = frozenset({
     "funnel.upload.transport_failed",
     "funnel.upload.transport_success",
     "perf.cls",
-    "perf.inp_candidate",
+    "perf.inp",
+    "perf.inp_candidate",  # Older clients report raw event durations.
     "perf.lcp",
     "template.applied",
 })
@@ -566,7 +570,7 @@ TRANSCRIPTION_CACHE_MAX_BYTES = 900_000
 CLIENT_TIME_TO_FIRST_CAPTION_MAX_MS = 2 * 3600 * 1000
 RENDER_CACHE_DIR = os.path.join(CACHE_DIR, "renders")
 DEAD_LETTER_DIR = os.path.join(CACHE_DIR, "dead_letter")
-EXPORT_RENDERER_VERSION = "2026-10-29-cpt-word-beat-v65"
+EXPORT_RENDERER_VERSION = "2026-11-03-template-keyword-color-v66"
 
 _CLIENT_RENDER_HINT_FIELDS = {
     "word_layouts",

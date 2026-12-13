@@ -51,6 +51,21 @@ class MemoryRef:
 
 
 class ExportReliabilityTests(unittest.TestCase):
+    def test_sixth_export_trims_history_once_and_preserves_recovery(self):
+        data = {("users", "one"): {"credits_remaining": 3, "subscription_tier": "free",
+                                   "history": [{"id": i} for i in range(5)]}}
+        db = MemoryRef(data)
+        user = db.collection("users").document("one")
+        with (patch.object(main.firestore, "transactional", lambda fn: fn),
+              patch.object(main.settings, "DISABLE_EXPORT_CREDIT_LIMIT", False),
+              patch.object(main.observability, "_track_event") as track):
+            for _ in range(2):
+                main.export_jobs._record_export_usage(db, user, {"id": 5}, time.time(), "six", {"success": True})
+        self.assertEqual(len(data[user.path]["history"]), 5)
+        self.assertEqual(data[user.path]["credits_remaining"], 2)
+        self.assertEqual(data[(*user.path, "export_usage", "six")]["result_payload"], {"success": True})
+        track.assert_called_once_with("repeat_export", {})
+
     def test_worker_preserves_safe_daily_limit_message(self):
         job = {"status": "queued"}
         message = "Limit reached: You can only export 3 videos per 24 hours."

@@ -27,6 +27,19 @@ describe('Google Ads acquisition measurement', () => {
     }])
   })
 
+  it('clears only advertising references when another tab withdraws consent', async () => {
+    const ads = await import('../googleAds')
+    ads.setAdsConsent('granted')
+    ads.trackAdsConversion('signup', { transaction_id: 'test-user' })
+    localStorage.setItem('lekha.billingCurrency', 'INR')
+    const key = 'lekha.ads-consent.adult.v2'
+    localStorage.setItem(key, 'denied')
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'denied' }))
+    expect(localStorage.getItem('lekha.ads.sent.signup.test-user')).toBeNull()
+    expect(localStorage.getItem('lekha.billingCurrency')).toBe('INR')
+    expect(Array.from(window.dataLayer.at(-1))[2].ad_storage).toBe('denied')
+  })
+
   it('rejects incomplete purchase data and stops reporting after withdrawal', async () => {
     const ads = await import('../googleAds')
     ads.setAdsConsent('granted')

@@ -105,7 +105,7 @@ class SendEmailTests(unittest.TestCase):
 
     def test_recipient_cannot_inject_headers(self):
         with patch.dict(os.environ, SMTP_ENV):
-            self.assertFalse(email.send_email("a@example.com\r\nBcc: x@evil.test", "Hi", "t", "<p>t</p>"))
+            self.assertFalse(email.send_email("a@example.com\r\nBcc: x@example.invalid", "Hi", "t", "<p>t</p>"))
         self.assertEqual(FakeSmtp.sent, [])
 
     def test_smtp_failure_is_reported_not_raised(self):
@@ -142,7 +142,8 @@ class ResendTests(unittest.TestCase):
         url = post.call_args.args[0]
         payload = post.call_args.kwargs["json"]
         self.assertEqual(url, "https://api.resend.com/emails")
-        self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bearer re_test_key"})
+        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer re_test_key")
+        self.assertRegex(post.call_args.kwargs["headers"]["Idempotency-Key"], r"^lekha/[a-f0-9]{64}$")
         self.assertEqual(payload["from"], "Lekha Captions <hello@example.com>")
         self.assertEqual(payload["to"], ["user@example.com"])
         self.assertEqual(payload["reply_to"], "support@example.com")
@@ -150,11 +151,27 @@ class ResendTests(unittest.TestCase):
         self.assertIn("Hi Asha,", payload["text"])
         self.assertIn("/Dashboard", payload["html"])
 
-    def test_rejected_or_unreachable_api_is_reported_not_raised(self):
-        with patch.object(email.requests, "post", return_value=FakeResponse(422, "invalid from")):
+    def test_transient_failures_reuse_one_key_and_respect_backoff(self):
+        limited = FakeResponse(429)
+        limited.headers = {"Retry-After": "4"}
+        with patch.object(email.time, "sleep") as sleep, patch.object(
+            email.requests, "post", side_effect=[OSError("lost response"), limited, FakeResponse(200), FakeResponse(200)]
+        ) as post:
+            self.assertTrue(email.send_email("user@example.com", "Paid", "pay_1", "<p>1</p>"))
+            self.assertTrue(email.send_email("user@example.com", "Paid", "pay_2", "<p>2</p>"))
+        keys = [c.kwargs["headers"]["Idempotency-Key"] for c in post.call_args_list]
+        self.assertEqual(len(set(keys[:3])), 1)
+        self.assertNotEqual(keys[2], keys[3])
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 4])
+
+    @patch.object(email.time, "sleep")
+    def test_rejected_or_unreachable_api_is_reported_not_raised(self, _sleep):
+        with patch.object(email.requests, "post", return_value=FakeResponse(422, "invalid from")) as post:
             self.assertFalse(email.send_email("user@example.com", "Hi", "t", "<p>t</p>"))
-        with patch.object(email.requests, "post", side_effect=OSError("timeout")):
+            self.assertEqual(post.call_count, 1)
+        with patch.object(email.requests, "post", side_effect=OSError("timeout")) as post:
             self.assertFalse(email.send_email("user@example.com", "Hi", "t", "<p>t</p>"))
+            self.assertEqual(post.call_count, 3)
 
 
 class MessageTests(unittest.TestCase):

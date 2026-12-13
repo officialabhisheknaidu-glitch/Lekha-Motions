@@ -22,7 +22,7 @@ apex homepage. Source files remain available for reference.
    print environment values or upload backend credentials to the frontend.
 2. From the nested application directory, run `npm run build:guarded` with its
    production VITE_ and release metadata. Deploy `dist/` with this directory's
-   `netlify.toml`, which supplies the SPA fallback, security headers, asset cache
+   `netlify.toml`, which supplies the editor rewrites, security headers, asset cache
    policy and old app-domain redirect. Do not use `landing-next/netlify.toml`.
 3. Create a draft on the existing apex site, verify the new landing page and
    `/Dashboard`, then publish that exact draft. Preserve the existing production
@@ -48,6 +48,48 @@ The production deployment is manual. On 2026-10-04 the Netlify dashboard showed
 no Git repository linked, despite obsolete repository metadata in the API.
 Do not assume a GitHub push automatically publishes either frontend site.
 Linking a repository requires a separate reviewed configuration change.
+
+## Public contact settings for the next release
+
+The [launch checklist](LAUNCH_FOLLOW_UP.md) records the billing hold.
+After clearance, use only these approved public values from the ignored
+`.env.production.local` for each relevant Netlify build context.
+
+- `VITE_LEGAL_BUSINESS_NAME` and `VITE_LEGAL_BUSINESS_ADDRESS`
+- `VITE_SUPPORT_EMAIL` and `VITE_SUPPORT_PHONE`
+- `VITE_GRIEVANCE_OFFICER_NAME`, `VITE_GRIEVANCE_EMAIL` and `VITE_GRIEVANCE_PHONE`
+- `VITE_FIREBASE_MEASUREMENT_ID` for the matching Firebase web app
+
+Set both phone fields with the country code, even when the numbers match.
+Rebuild after any change. Compare the static HTML and rendered footer,
+contact page and policies with the approved details. Test the phone and
+email link destinations. Never commit or upload the entire environment file.
+
+## Public search checks for the next release
+
+The guarded build runs `npm run test:seo` against the compiled site. For a
+local check without uploading source maps, run `npm run build` followed by
+`npm run test:seo` and `npm run perf:check`. Keep the static HTML files and
+`404.html` in the publish directory. A blanket rewrite to the homepage hides
+real 404 responses.
+
+For HTML verification, set `GOOGLE_SITE_VERIFICATION` and/or
+`BING_SITE_VERIFICATION` to the public token values before building.
+Leave them blank for DNS verification. Keep verified tags in future builds
+while that method is in use.
+
+After adult consent the production app can resolve its GA4 ID through
+Firebase web configuration. `VITE_FIREBASE_MEASUREMENT_ID` can supply the
+matching fallback ID. Keep it blank in development to avoid test traffic.
+
+On the draft, inspect raw responses for every sitemap URL. Confirm a unique
+title, description, canonical, social preview and structured data. Check that
+a nonexistent page and missing asset return 404. Open the editor, account,
+admin and login URLs directly, including a query string. After publishing,
+verify ownership in Google Search Console and Bing Webmaster Tools, submit
+or check `https://lekhacaptions.com/sitemap.xml` and inspect representative
+URLs. Check GA4 Realtime with a consenting adult test session and confirm
+rejection blocks optional tracking. Record results in the log.
 
 ## Coordinated release metadata
 

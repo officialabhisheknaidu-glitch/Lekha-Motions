@@ -25,7 +25,7 @@ export default function LanguageOrbit() {
                 Visa page · Language reach
               </p>
               <h2 className="mt-5 max-w-sm text-4xl font-semibold leading-[1.04] tracking-[-0.06em] text-white">
-                Built for <span className="font-serif font-normal italic text-[#f5a623]">every language,</span> every creator.
+                Built for <span className="font-serif font-normal italic text-[#f5a623]">multilingual</span> creators.
               </h2>
               <p className="mt-5 max-w-sm text-base leading-7 text-white/62">
                 American, European, African, Middle Eastern and Asian languages — all first-class.

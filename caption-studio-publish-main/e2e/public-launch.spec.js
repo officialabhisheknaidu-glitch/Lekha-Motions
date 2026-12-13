@@ -8,6 +8,9 @@ test.beforeEach(async ({ page }) => {
 
 const publicRoutes = [
   ['home', '/', /Lekha Captions/i],
+  ['about', '/about', /About Lekha Captions/i],
+  ['contact', '/contact', /Contact us/i],
+  ['pricing', '/pricing', /do not auto-renew/i],
   ['faq', '/Faq', /frequently asked|questions/i],
   ['support', '/HelpAndSupport', /help|support/i],
   ['terms', '/TermsAndConditions', /terms/i],
@@ -114,7 +117,7 @@ for (const storage of ['localStorage', 'sessionStorage', 'quota']) {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('main')).toBeVisible()
     await expect(page.getByText('Something went wrong in the application.')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Switch to light mode' }).first().click()
+    await page.locator('#root').getByRole('button', { name: 'Switch to light mode' }).first().click()
     await expect(page.locator('.landing-page')).toHaveAttribute('data-theme', 'light')
   })
 }

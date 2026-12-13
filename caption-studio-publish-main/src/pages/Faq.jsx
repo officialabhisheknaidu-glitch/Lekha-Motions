@@ -1,67 +1,22 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import SupportPageShell from '@/components/support/SupportPageShell';
 
-const faqs = [
-  {
-    q: 'What languages does Lekha Captions support?',
-    a: 'Open the language selector during upload to see the languages currently available for transcription. Translation choices can differ from transcription choices, and availability may vary by language and provider.',
-  },
-  {
-    q: 'What video formats are supported?',
-    a: 'We support MP4, MOV, AVI, MKV, and WebM. For best results use MP4 (H.264). The ideal video duration is 120–180 seconds (shorts & reels sweet spot).',
-  },
-  {
-    q: 'How accurate are the captions?',
-    a: 'Caption quality depends on audio clarity, accents, names, specialist terms, overlapping speakers, and language mixing. Review and correct every caption before publishing; we do not publish a measured accuracy score.',
-  },
-  {
-    q: 'Can I edit the captions after they are generated?',
-    a: 'Yes. Every word is individually editable in the editor. You can click any caption to edit text, drag words to reposition them, and apply per-word styling.',
-  },
-  {
-    q: 'What caption styles and templates are available?',
-    a: 'We offer 100+ caption styles including word-by-word reveals, gradient effects, neon glows, bold strokes, and more. You can also fully customize fonts, colors, animations, and effects.',
-  },
-  {
-    q: 'How do I export the captioned video?',
-    a: 'Use Export to render captions into a video or download a separate SRT, WebVTT, or plain-text caption file.',
-  },
-  {
-    q: 'Is my video data private?',
-    a: 'Uploaded media may be processed by the service providers named in our Privacy Policy to provide storage, transcription, translation, and rendering. Lekha Captions does not train its own AI models on your content.',
-  },
-  {
-    q: 'What is the maximum file size?',
-    a: 'Currently we support video files up to 500MB. For larger files, we recommend compressing the video first.',
-  },
-];
+import { faqs } from '@/lib/faqContent'
 
 function FaqItem({ q, a, index }) {
-  const [open, setOpen] = useState(false);
-
   return (
-    <article className="border-b border-[#171713]/15 last:border-b-0">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="group grid w-full grid-cols-[42px_1fr_auto] items-center gap-3 py-6 text-left sm:grid-cols-[58px_1fr_auto] sm:py-7"
-      >
+    <details id={index === 0 ? 'languages' : undefined} className="group border-b border-[#171713]/15 last:border-b-0">
+      <summary className="grid cursor-pointer list-none grid-cols-[42px_1fr_auto] items-center gap-3 py-6 text-left sm:grid-cols-[58px_1fr_auto] sm:py-7 [&::-webkit-details-marker]:hidden">
         <span className="font-mono text-xs text-[#171713]/70">{String(index + 1).padStart(2, '0')}</span>
         <span className="pr-4 text-base font-semibold leading-6 tracking-[-0.01em] sm:text-lg">{q}</span>
         <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[#171713]/20 transition-colors group-hover:border-[#171713] group-hover:bg-[#171713] group-hover:text-white">
-          <ChevronDown className={`h-4 w-4 transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown className="h-4 w-4 transition-transform duration-300 group-open:rotate-180" />
         </span>
-      </button>
-      <div className={`grid transition-[grid-template-rows] duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
-        <div className="overflow-hidden">
-          <p className="pb-7 pl-[54px] pr-12 text-sm leading-7 text-[#171713]/65 sm:pl-[74px] sm:pr-20">{a}</p>
-        </div>
-      </div>
-    </article>
-  );
+      </summary>
+      <p className="pb-7 pl-[54px] pr-12 text-sm leading-7 text-[#171713]/75 sm:pl-[74px] sm:pr-20">{a}</p>
+    </details>
+  )
 }
 
 export default function Faq() {

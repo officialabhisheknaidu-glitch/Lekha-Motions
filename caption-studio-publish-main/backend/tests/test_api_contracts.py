@@ -1956,14 +1956,18 @@ class ApiContractTests(unittest.TestCase):
     @patch("main.firebase_admin_setup.verify_token", return_value={
         "uid": "new-user",
         "email": "new@example.com",
+        "email_verified": True,
         "name": "New User",
         "picture": "https://example.com/avatar.png",
     })
     def test_account_bootstrap_creates_server_owned_entitlements(self, _verify_token):
         stored = {}
+        receipts = {}
 
         class FakeSnapshot:
-            exists = True
+            @property
+            def exists(self):
+                return bool(stored)
 
             def to_dict(self):
                 return dict(stored)
@@ -1971,6 +1975,12 @@ class ApiContractTests(unittest.TestCase):
         class FakeUserRef:
             def create(self, data):
                 stored.update(data)
+
+            def update(self, data):
+                stored.update(data)
+
+            def collection(self, name):
+                return SimpleNamespace(document=lambda key: SimpleNamespace(create=lambda data: receipts.update({key: data})))
 
             def get(self):
                 return FakeSnapshot()
@@ -1980,7 +1990,13 @@ class ApiContractTests(unittest.TestCase):
             collection=lambda _name: SimpleNamespace(document=lambda _uid: fake_ref),
         )
         with patch.object(main.firebase_admin_setup, "get_db", return_value=fake_db), patch.object(main.observability, "_audit_action"):
-            res = self.client.post("/api/account-bootstrap", json={"id_token": "token-123"})
+            res = self.client.post("/api/account-bootstrap", json={
+                "id_token": "token-123", "adult_confirmed": True, "consent_granted": True,
+                "terms_version": main.request_security.POLICY_VERSION,
+                "privacy_version": main.request_security.POLICY_VERSION,
+            })
+        self.assertTrue(main.request_security.has_adult_declaration(stored))
+        self.assertTrue(next(iter(receipts.values()))["adult_confirmed"])
 
         self.assertEqual(res.status_code, 200)
         self.assertEqual(stored["credits_remaining"], 3)
@@ -2029,7 +2045,9 @@ class ApiContractTests(unittest.TestCase):
 
     @patch("main.firebase_admin_setup.verify_token", return_value={"uid": "legacy-free-user", "email": "legacy@example.com"})
     def test_account_bootstrap_repairs_missing_legacy_free_credits(self, _verify_token):
-        stored = {"uid": "legacy-free-user", "subscription_tier": "free"}
+        stored = {"uid": "legacy-free-user", "subscription_tier": "free",
+                  "adult_confirmed": True, "accepted_terms_version": main.request_security.POLICY_VERSION,
+                  "accepted_privacy_version": main.request_security.POLICY_VERSION}
 
         class FakeSnapshot:
             exists = True
@@ -2075,6 +2093,9 @@ class ApiContractTests(unittest.TestCase):
     def test_account_bootstrap_clamps_out_of_range_free_credits(self, _verify_token):
         stored = {
             "uid": "invalid-free-user",
+            "adult_confirmed": True,
+            "accepted_terms_version": main.request_security.POLICY_VERSION,
+            "accepted_privacy_version": main.request_security.POLICY_VERSION,
             "subscription_tier": "free",
             "credits_remaining": 73,
         }

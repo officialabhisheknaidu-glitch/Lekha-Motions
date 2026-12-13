@@ -55,6 +55,7 @@ def create_order(req: CreateOrderRequest, request: Request, response: Response):
     if not decoded_token:
         raise HTTPException(status_code=401, detail="Invalid Authentication Token")
     uid = decoded_token.get("uid", "")
+    request_security.assert_adult_account(uid)
     request_security._assert_tenant_access(uid, decoded_token, req.org_id)
     # Check the durable operator switch before contacting Razorpay. This makes
     # emergency payment shutdown immediate and guarantees no order is created.

@@ -1,0 +1,5 @@
+numpy==2.4.2
+opencv-python-headless==5.1.0.95
+scipy==1.18.1
+freetype-py==2.5.1
+uharfbuzz==0.57.0

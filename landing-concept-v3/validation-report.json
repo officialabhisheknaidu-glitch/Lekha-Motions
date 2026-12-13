@@ -1,0 +1,165 @@
+{
+  "widths": [
+    {
+      "w": 1440,
+      "layout": []
+    },
+    {
+      "w": 390,
+      "layout": []
+    },
+    {
+      "w": 320,
+      "layout": []
+    },
+    {
+      "w": 360,
+      "layout": []
+    },
+    {
+      "w": 430,
+      "layout": []
+    },
+    {
+      "w": 768,
+      "layout": []
+    },
+    {
+      "w": 1024,
+      "layout": []
+    },
+    {
+      "w": 1920,
+      "layout": []
+    }
+  ],
+  "errors": [],
+  "checks": [
+    "1440 skip focus, navigation, reel, keyboard",
+    "1440 sample playback, seek, presets, formatting, compare, reset, offscreen pause, language buttons, RTL",
+    "1440 both films, four chapters, playback, Escape and close",
+    "1440 all 12 paid price/credit combinations, annual calculations, comparison rows",
+    "1440 six keyboard FAQs, CTA destinations, disclosure and focus return",
+    "390 skip focus, navigation, reel, keyboard",
+    "390 sample playback, seek, presets, formatting, compare, reset, offscreen pause, language buttons, RTL",
+    "390 both films, four chapters, playback, Escape and close",
+    "390 all 12 paid price/credit combinations, annual calculations, comparison rows",
+    "390 six keyboard FAQs, CTA destinations, disclosure and focus return",
+    "320 skip focus, navigation, reel, keyboard",
+    "320 sample playback, seek, presets, formatting, compare, reset, offscreen pause, language buttons, RTL",
+    "320 both films, four chapters, playback, Escape and close",
+    "320 all 12 paid price/credit combinations, annual calculations, comparison rows",
+    "320 six keyboard FAQs, CTA destinations, disclosure and focus return",
+    "file URL, reduced motion and local video"
+  ],
+  "axe": {
+    "390": {
+      "version": "4.13.0",
+      "passes": 30,
+      "manual": [
+        "color-contrast",
+        "video-caption"
+      ],
+      "violations": []
+    },
+    "1440": {
+      "version": "4.13.0",
+      "passes": 30,
+      "manual": [
+        "color-contrast",
+        "video-caption"
+      ],
+      "violations": []
+    }
+  },
+  "inputs": [
+    {
+      "width": 1440,
+      "eventsAtLeast16ms": 187,
+      "slowestMs": 112
+    },
+    {
+      "width": 390,
+      "eventsAtLeast16ms": 195,
+      "slowestMs": 96
+    },
+    {
+      "width": 320,
+      "eventsAtLeast16ms": 184,
+      "slowestMs": 88
+    }
+  ],
+  "browser": "158.0.8127.108",
+  "captionBounds1440": [],
+  "captionBounds390": [],
+  "captionBounds320": [],
+  "lighthouse": {
+    "conditions": "Local Node HTTP server, headless Chrome, GPU disabled, Lighthouse simulated throttling, three fresh CLI runs per preset. No field data.",
+    "mobile": [
+      {
+        "performance": 98,
+        "accessibility": 100,
+        "lcpMs": 2257,
+        "cls": 0.00228,
+        "fcpMs": 1359,
+        "blockingMs": 52,
+        "bytes": 505644,
+        "accessibilityFailures": []
+      },
+      {
+        "performance": 98,
+        "accessibility": 100,
+        "lcpMs": 2329,
+        "cls": 0.00226,
+        "fcpMs": 1368,
+        "blockingMs": 69,
+        "bytes": 505644,
+        "accessibilityFailures": []
+      },
+      {
+        "performance": 97,
+        "accessibility": 100,
+        "lcpMs": 2405,
+        "cls": 0.00226,
+        "fcpMs": 1369,
+        "blockingMs": 69,
+        "bytes": 505644,
+        "accessibilityFailures": []
+      }
+    ],
+    "version": "13.8.0",
+    "desktop": [
+      {
+        "performance": 100,
+        "accessibility": 100,
+        "lcpMs": 546,
+        "cls": 0.00341,
+        "fcpMs": 372,
+        "blockingMs": 0,
+        "bytes": 505644,
+        "accessibilityFailures": []
+      },
+      {
+        "performance": 100,
+        "accessibility": 100,
+        "lcpMs": 545,
+        "cls": 0.00341,
+        "fcpMs": 367,
+        "blockingMs": 0,
+        "bytes": 505644,
+        "accessibilityFailures": []
+      },
+      {
+        "performance": 100,
+        "accessibility": 100,
+        "lcpMs": 545,
+        "cls": 0.00341,
+        "fcpMs": 368,
+        "blockingMs": 0,
+        "bytes": 505644,
+        "accessibilityFailures": []
+      }
+    ]
+  },
+  "inp": "No field INP. The input data describes Chromium Event Timing entries for scripted interactions, not an INP estimate."
+}

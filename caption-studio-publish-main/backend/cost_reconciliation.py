@@ -1,6 +1,7 @@
 """Persist bill-backed export-cost reports without confusing them with estimates."""
 
-from datetime import date
+from datetime import date, datetime, timedelta
+from math import isclose
 from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
@@ -8,7 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 
 
 class BillingEvidence(BaseModel):
-    source: str = Field(pattern=r"^gcp_detailed_billing_export$")
+    source: str = Field(pattern=r"^(gcp_detailed_billing_export|railway_r2_daily)$")
     currency: str = Field(pattern=r"^USD$")
     window_start: str = Field(min_length=20, max_length=40)
     window_end: str = Field(min_length=20, max_length=40)
@@ -19,7 +20,7 @@ class BillingEvidence(BaseModel):
 
 
 class ObservationEvidence(BaseModel):
-    terminal_job_count: int = Field(ge=1)
+    terminal_job_count: int = Field(ge=0)
     successful_jobs_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
@@ -35,8 +36,11 @@ class ProviderBillingEvidence(BaseModel):
 
 
 class BusinessEvidence(BaseModel):
-    marketing_spend_inr: float = Field(default=0, ge=0)
-    gross_revenue_inr: float = Field(default=0, ge=0)
+    refunds_inr: Optional[float] = Field(default=None, ge=0)
+    payment_fees_inr: Optional[float] = Field(default=None, ge=0)
+    sales_tax_inr: Optional[float] = Field(default=None, ge=0)
+    marketing_spend_inr: Optional[float] = Field(default=None, ge=0)
+    gross_revenue_inr: Optional[float] = Field(default=None, ge=0)
     activated_accounts: int = Field(default=0, ge=0)
     source_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
@@ -53,8 +57,26 @@ class CostReconciliationRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_successful_exports(self):
-        if self.completed < 1:
-            raise ValueError("At least one successful export is required for a cost metric")
+        if self.observation_evidence.terminal_job_count != self.completed + self.failed:
+            raise ValueError("Terminal jobs must equal completed plus failed exports")
+        invoice_keys = {(row.provider, row.invoice_id.strip().casefold()) for row in self.provider_billing}
+        if len(invoice_keys) != len(self.provider_billing):
+            raise ValueError("Duplicate provider invoice")
+        if self.billing.source == "railway_r2_daily":
+            lines = self.billing.service_cost_usd
+            if not {"railway", "cloudflare_r2"} <= lines.keys() or not lines.keys() <= {
+                "railway", "cloudflare_r2", "netlify", "firebase", "other_infrastructure"
+            }:
+                raise ValueError("Include Railway and Cloudflare R2. Enter AI invoices separately")
+            if any(value < 0 for value in lines.values()) or not isclose(
+                sum(lines.values()), self.billing.net_cost_usd, abs_tol=0.000001
+            ):
+                raise ValueError("Service costs must match the infrastructure total")
+            start = datetime.fromisoformat(self.billing.window_start.replace("Z", "+00:00"))
+            end = datetime.fromisoformat(self.billing.window_end.replace("Z", "+00:00"))
+            if (start.utcoffset() != timedelta(0) or end.utcoffset() != timedelta(0)
+                    or start.time() != datetime.min.time() or end - start != timedelta(days=1)):
+                raise ValueError("Use one complete UTC day for daily service charges")
         return self
 
 
@@ -72,6 +94,18 @@ def build_cost_reconciliation(day_key: str, report: CostReconciliationRequest) -
     rate = float(report.usd_to_inr_rate) if report.usd_to_inr_rate else None
     actual_cost_inr = round(cost * rate, 4) if rate else None
     business = report.business_evidence
+    net_sales = None
+    if business and None not in (business.gross_revenue_inr, business.refunds_inr,
+                                 business.payment_fees_inr, business.sales_tax_inr):
+        net_sales = round(business.gross_revenue_inr - business.refunds_inr
+                          - business.payment_fees_inr - business.sales_tax_inr, 2)
+    # Avoid presenting a margin when the provider costs or deductions are unknown.
+    contribution = None
+    if (net_sales is not None and actual_cost_inr is not None
+            and business.marketing_spend_inr is not None and {"openai", "sarvam"} <= {
+        row.provider for row in report.provider_billing
+    }):
+        contribution = round(net_sales - business.marketing_spend_inr - actual_cost_inr, 2)
     return {
         "date": parsed_day.isoformat(),
         "completed": report.completed,
@@ -81,9 +115,9 @@ def build_cost_reconciliation(day_key: str, report: CostReconciliationRequest) -
         "infrastructure_net_cost_usd": round(infrastructure_cost, 6),
         "provider_net_cost_usd": round(provider_cost, 6),
         "actual_net_cost_inr": actual_cost_inr,
-        "cost_per_successful_export_usd": round(cost / report.completed, 6),
+        "cost_per_successful_export_usd": round(cost / report.completed, 6) if report.completed else None,
         "cost_per_successful_export_inr": (
-            round(actual_cost_inr / report.completed, 4) if actual_cost_inr is not None else None
+            round(actual_cost_inr / report.completed, 4) if actual_cost_inr is not None and report.completed else None
         ),
         "cost_per_rendered_video_minute_usd": (
             round(cost / report.rendered_video_minutes, 6)
@@ -100,9 +134,15 @@ def build_cost_reconciliation(day_key: str, report: CostReconciliationRequest) -
         "business_evidence": business.model_dump() if business else None,
         "customer_acquisition_cost_inr": (
             round(business.marketing_spend_inr / business.activated_accounts, 4)
-            if business and business.activated_accounts > 0 else None
+            if business and business.marketing_spend_inr is not None and business.activated_accounts > 0 else None
         ),
         "gross_revenue_inr": business.gross_revenue_inr if business else None,
+        "refunds_inr": business.refunds_inr if business else None,
+        "payment_fees_inr": business.payment_fees_inr if business else None,
+        "sales_tax_inr": business.sales_tax_inr if business else None,
+        "marketing_spend_inr": business.marketing_spend_inr if business else None,
+        "net_receipts_inr": net_sales,
+        "contribution_inr": contribution,
     }
 
 

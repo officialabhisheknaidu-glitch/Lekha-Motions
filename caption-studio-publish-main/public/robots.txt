@@ -3,6 +3,9 @@ Allow: /
 Disallow: /Dashboard
 Disallow: /dashboard
 Disallow: /UserAccount
+Disallow: /useraccount
+Disallow: /AdminOps
+Disallow: /adminops
 Disallow: /login
 
 Sitemap: https://lekhacaptions.com/sitemap.xml

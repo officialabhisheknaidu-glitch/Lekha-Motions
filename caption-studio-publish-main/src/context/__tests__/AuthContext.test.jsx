@@ -1,6 +1,7 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { apiRequest } from '../../lib/apiClient'
 import { AuthProvider, useAuth } from '../AuthContext'
 
 const firebase = vi.hoisted(() => ({
@@ -22,6 +23,9 @@ function Probe() {
 
 let idleCallback
 beforeEach(() => {
+  window.sessionStorage.clear()
+  firebase.auth.currentUser = null
+  vi.mocked(apiRequest).mockReset()
   idleCallback = null
   firebase.getRedirectResult = vi.fn(async () => null)
   firebase.onAuthStateChanged = vi.fn((_auth, onChange) => {
@@ -79,6 +83,38 @@ describe('Firebase loading', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<AuthProvider><Probe /></AuthProvider>)
     await waitFor(() => expect(screen.getByRole('button').textContent).toBe('ready'))
+  })
+
+  it('restores a fresh same-tab declaration once when redirect and auth callbacks overlap', async () => {
+    window.history.pushState({}, '', '/login')
+    const user = { uid: 'a', getIdToken: async () => 'tok' }
+    firebase.auth.currentUser = user
+    firebase.getRedirectResult.mockResolvedValue({ user })
+    firebase.onAuthStateChanged.mockImplementation((_auth, change) => { change(user); return vi.fn() })
+    window.sessionStorage.setItem('lekha.pendingConsent.v2', JSON.stringify({
+      granted: true, adultConfirmed: true, termsVersion: '2026-12-11', privacyVersion: '2026-12-11', startedAt: Date.now(),
+    }))
+    vi.mocked(apiRequest).mockResolvedValue({ user: { uid: 'a' } })
+    render(<AuthProvider><Probe /></AuthProvider>)
+    await waitFor(() => expect(screen.getByRole('button').textContent).toBe('ready'))
+    expect(apiRequest).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(vi.mocked(apiRequest).mock.calls[0][1].body).adult_confirmed).toBe(true)
+    expect(window.sessionStorage.getItem('lekha.pendingConsent.v2')).toBeNull()
+  })
+
+  it('discards stale declarations and ends a session requiring reacceptance', async () => {
+    window.history.pushState({}, '', '/login')
+    const user = { uid: 'old', getIdToken: async () => 'tok' }
+    firebase.auth.currentUser = user
+    firebase.onAuthStateChanged.mockImplementation((_auth, change) => { change(user); return vi.fn() })
+    window.sessionStorage.setItem('lekha.pendingConsent.v2', JSON.stringify({
+      granted: true, adultConfirmed: true, startedAt: Date.now() - 16 * 60 * 1000,
+    }))
+    vi.mocked(apiRequest).mockRejectedValue({ data: { detail: { code: 'adult_confirmation_required', message: 'Sign in again' } } })
+    render(<AuthProvider><Probe /></AuthProvider>)
+    await waitFor(() => expect(firebase.signOut).toHaveBeenCalledWith(firebase.auth))
+    expect(JSON.parse(vi.mocked(apiRequest).mock.calls[0][1].body).adult_confirmed).toBe(false)
+    expect(window.sessionStorage.getItem('lekha.pendingConsent.v2')).toBeNull()
   })
 
   it('signs out through the loaded module', async () => {

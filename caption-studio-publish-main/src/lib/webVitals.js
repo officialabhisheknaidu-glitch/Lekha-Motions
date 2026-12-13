@@ -1,28 +1,30 @@
-import { trackAnalytics, getClientContext } from "@/lib/analytics"
+import { trackAnalytics, getClientContext } from '@/lib/analytics'
+import { getAnalyticsConsent, onAnalyticsConsentChange } from '@/lib/analyticsConsent'
+import { featureFlags } from '@/lib/featureFlags'
 
-function safeObserve(type, handler) {
-  if (typeof PerformanceObserver === "undefined") return
-  try {
-    const observer = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) handler(entry)
-    })
-    observer.observe({ type, buffered: true })
-  } catch {
-    // Browser may not support this entry type.
-  }
-}
-
+// Use page-level measurements. A single layout shift is not CLS and a single
+// event duration is not INP. Never forward raw entries, DOM nodes or URLs.
 export function initWebVitalsTracking() {
-  safeObserve("largest-contentful-paint", (entry) => {
-    trackAnalytics("perf.lcp", getClientContext({ value: Math.round(entry.startTime) }))
-  })
-  safeObserve("layout-shift", (entry) => {
-    if (entry.hadRecentInput) return
-    trackAnalytics("perf.cls", getClientContext({ value: Number(entry.value || 0) }))
-  })
-  safeObserve("event", (entry) => {
-    // Approximation for INP trend from event timing.
-    if (!entry.duration) return
-    trackAnalytics("perf.inp_candidate", getClientContext({ value: Math.round(entry.duration) }))
-  })
+  if (typeof window === 'undefined' || !featureFlags.analyticsDepth) return
+  let started = false
+  const start = async (choice) => {
+    if (choice !== 'granted' || started) return
+    started = true
+    try {
+      const { onCLS, onINP, onLCP } = await import('web-vitals')
+      if (getAnalyticsConsent() !== 'granted') {
+        started = false
+        return
+      }
+      // trackAnalytics rechecks consent and requires an existing App Check
+      // session. Measuring a public page must never trigger attestation.
+      onCLS(({ value }) => trackAnalytics('perf.cls', getClientContext({ value })))
+      onINP(({ value }) => trackAnalytics('perf.inp', getClientContext({ value: Math.round(value) })))
+      onLCP(({ value }) => trackAnalytics('perf.lcp', getClientContext({ value: Math.round(value) })))
+    } catch {
+      // Keep optional measurement failures out of the editor's startup path.
+    }
+  }
+  start(getAnalyticsConsent())
+  return onAnalyticsConsentChange(start)
 }

@@ -1,6 +1,6 @@
 export const ADS_ID = 'AW-18501179190'
 const LABELS = { purchase: '-qZvCMv4y7AdELauhvZE', signup: 'uV8PCM74y7AdELauhvZE' }
-const KEY = 'lekha.ads-consent.v1'
+const KEY = 'lekha.ads-consent.adult.v2'
 const sent = new Set()
 let allowed = false
 let initialized = false
@@ -15,11 +15,19 @@ function command() {
   target.dataLayer.push(arguments)
 }
 
-export function setAdsConsent(choice) {
+export function setAdsConsent(choice, persist = true) {
   allowed = choice === 'granted'
-  try { window.localStorage.setItem(KEY, allowed ? 'granted' : 'denied') } catch { /* Optional storage. */ }
+  if (persist) {
+    try { window.localStorage.setItem(KEY, allowed ? 'granted' : 'denied') } catch { /* Optional storage. */ }
+  }
   if (allowed) initializeGoogleAds()
   if (!allowed) {
+    sent.clear()
+    try {
+      for (const key of Object.keys(window.localStorage)) {
+        if (key.startsWith('lekha.ads.sent.')) window.localStorage.removeItem(key)
+      }
+    } catch { /* Storage may be disabled. */ }
     for (const part of document.cookie.split(';')) {
       const name = part.split('=')[0].trim()
       if (!name.startsWith('_gcl')) continue
@@ -67,6 +75,9 @@ export function trackAdsConversion(kind, receipt = {}) {
 }
 
 if (typeof window !== 'undefined') {
+  window.addEventListener('storage', event => {
+    if (event.key === KEY || event.key === null) setAdsConsent(getAdsConsent(), false)
+  })
   window.addEventListener('lekha:analytics-consent', event => {
     if (/** @type {CustomEvent} */ (event).detail !== 'granted') setAdsConsent('denied')
   })

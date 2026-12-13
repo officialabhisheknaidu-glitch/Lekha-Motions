@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
 import SupportPageShell from '@/components/support/SupportPageShell';
 
-const LEGAL_BUSINESS_NAME = import.meta.env.VITE_LEGAL_BUSINESS_NAME || 'Lekha Captions'
-const LEGAL_BUSINESS_ADDRESS = import.meta.env.VITE_LEGAL_BUSINESS_ADDRESS || 'Business address available from support'
+import {
+  deletionNotice, grievanceEmail as GRIEVANCE_EMAIL, grievanceOfficerName as GRIEVANCE_OFFICER_NAME,
+  legalBusinessName as LEGAL_BUSINESS_NAME, legalBusinessAddress as LEGAL_BUSINESS_ADDRESS, supportEmail as SUPPORT_EMAIL,
+} from '@/lib/business'
+
 const GOVERNING_VENUE = import.meta.env.VITE_GOVERNING_VENUE || 'India'
-const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL || 'support@lekhacaptions.com'
-const GRIEVANCE_OFFICER_NAME = import.meta.env.VITE_GRIEVANCE_OFFICER_NAME || 'Grievance Officer'
-const GRIEVANCE_EMAIL = import.meta.env.VITE_GRIEVANCE_EMAIL || SUPPORT_EMAIL
 
 const sections = [
   {
@@ -15,7 +15,7 @@ const sections = [
   },
   {
     title: '2. Use of the Service',
-    body: 'You may use Lekha Captions for lawful purposes only. You must not upload content that is unlawful, harmful, defamatory, infringing, or otherwise objectionable. You are solely responsible for the content you upload and process.',
+    body: 'You must be at least 18 to create an account or use the editor. Do not submit recordings, images or text that identify anyone under 18. You may use Lekha Captions for lawful purposes only. You must not upload content that is unlawful, harmful, defamatory, infringing, or otherwise objectionable. You are solely responsible for the content you upload and process.',
   },
   {
     title: '3. Intellectual Property',
@@ -43,7 +43,7 @@ const sections = [
   },
   {
     title: '9. Suspension and Termination',
-    body: 'We may suspend or terminate an account that breaches these Terms or the Acceptable Use Policy, that is used to abuse or endanger the platform or other users, or where we are legally required to do so. Serious safety breaches are acted on immediately and without prior notice. You may stop using the Service at any time and may delete your account from the account page, which permanently removes your data.',
+    body: 'We may suspend or terminate an account that breaches these Terms or the Acceptable Use Policy, that is used to abuse or endanger the platform or other users, or where we are legally required to do so. Serious safety breaches are acted on immediately and without prior notice. You can delete your account from the account page. ' + deletionNotice,
   },
   {
     title: '10. Service Availability',
@@ -63,7 +63,7 @@ const sections = [
   },
   {
     title: '14. Contact',
-    body: `Seller/operator: ${LEGAL_BUSINESS_NAME}, ${LEGAL_BUSINESS_ADDRESS}. Customer support: ${SUPPORT_EMAIL}. Grievance officer: ${GRIEVANCE_OFFICER_NAME}, ${GRIEVANCE_EMAIL}. We acknowledge consumer complaints within 48 hours and aim to resolve them within one month.`,
+    body: `Seller/operator: ${LEGAL_BUSINESS_NAME}, ${LEGAL_BUSINESS_ADDRESS}. Customer support: ${SUPPORT_EMAIL}. Grievance officer: ${GRIEVANCE_OFFICER_NAME}, ${GRIEVANCE_EMAIL}. We acknowledge consumer complaints within 48 hours and aim to resolve them within one month. We acknowledge privacy grievances within 48 hours and respond within 30 calendar days. You can manage privacy nominees in Account as described in our Privacy Policy.`,
   },
 ];
 
@@ -75,7 +75,7 @@ export default function TermsAndConditions() {
       active="terms"
       eyebrow="Legal"
       title="Terms & Conditions"
-      description="Version 2026-09-02 · Last updated: September 2, 2026"
+      description="Version 2026-12-11 · Last updated: December 11, 2026"
       pageCode="03"
       accent="#FF7A5C"
       accentGlow="rgba(255, 122, 92, 0.16)"

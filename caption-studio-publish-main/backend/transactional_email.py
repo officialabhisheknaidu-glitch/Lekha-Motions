@@ -11,7 +11,10 @@ or SMTP_HOST, SMTP_PORT (587 STARTTLS, 465 TLS), SMTP_USERNAME, SMTP_PASSWORD;
 EMAIL_REPLY_TO and APP_PUBLIC_URL are optional.
 """
 
+import hashlib
 import html
+import json
+import time
 import os
 import smtplib
 import ssl
@@ -122,7 +125,7 @@ def expiry_message(plan_id, expiry_iso):
     site = _config()["site"]
     return (f"Your {plan_label(plan_id)} plan ends on {_format_date(expiry_iso)}", *_render([
         f"Your {plan_label(plan_id)} plan ends on {_format_date(expiry_iso)}.",
-        "Plans do not renew automatically. Renew before then to keep your plan's credits and export features.",
+        "Plans do not renew automatically. Unused credits expire and do not carry over. A new plan replaces your current credit balance.",
     ], "Renew your plan", f"{site}/UserAccount"))
 
 
@@ -130,23 +133,39 @@ def _send_with_resend(config, recipient, subject, text, html_body) -> bool:
     payload = {"from": config["sender"], "to": [recipient], "subject": subject, "text": text, "html": html_body}
     if _valid_address(config["reply_to"]):
         payload["reply_to"] = config["reply_to"]
-    try:
-        response = requests.post(
-            RESEND_API_URL,
-            json=payload,
-            headers={"Authorization": f"Bearer {config['resend_key']}"},
-            timeout=15,
-        )
-    except Exception as error:
-        observability._json_log("warning", "email_send_failed", provider="resend", subject=subject,
-                                error=type(error).__name__)
-        return False
-    if response.status_code >= 300:
-        observability._json_log("warning", "email_send_failed", provider="resend", subject=subject,
-                                status_code=response.status_code, error=(response.text or "")[:200])
-        return False
-    observability._json_log("info", "email_sent", provider="resend", subject=subject)
-    return True
+    # The same request may already have reached Resend when a response times out.
+    # Hash the exact content so retries, including the next cron pass, deduplicate
+    # without exposing the customer address or payment reference in a header.
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    headers = {"Authorization": f"Bearer {config['resend_key']}", "Idempotency-Key": f"lekha/{digest}"}
+    for attempt in range(3):
+        delay = 2 ** attempt
+        try:
+            response = requests.post(RESEND_API_URL, json=payload, headers=headers,
+                                     timeout=10, allow_redirects=False)
+            status = response.status_code
+            if 200 <= status < 300:
+                observability._json_log("info", "email_sent", provider="resend", attempts=attempt + 1)
+                return True
+            reason = f"http_{status}"
+            if status not in (408, 429, 500, 502, 503, 504):
+                break
+            retry_after = getattr(response, "headers", {}).get("Retry-After")
+            if retry_after:
+                if not retry_after.isdecimal() or len(retry_after) > 2 or int(retry_after) > 15:
+                    break
+                delay = max(delay, int(retry_after))
+        except (requests.RequestException, OSError) as error:
+            reason = type(error).__name__
+        except Exception as error:
+            reason = type(error).__name__
+            break
+        if attempt < 2:
+            time.sleep(delay)
+    # Provider response bodies may include customer data.
+    observability._json_log("error", "email_send_failed", provider="resend",
+                            attempts=attempt + 1, error=reason)
+    return False
 
 
 def send_email(to, subject, text, html_body) -> bool:

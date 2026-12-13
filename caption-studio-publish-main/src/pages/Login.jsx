@@ -1,6 +1,9 @@
 import React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
+import { setAnalyticsConsent } from '@/lib/analyticsConsent'
+import { setAdsConsent } from '@/lib/googleAds'
+import { safeReturnPath } from '@/lib/safeReturnPath'
 
 // Netlify preview URLs are not Firebase-authorized. Send preview sign-in to
 // the published domain shared by the homepage and editor.
@@ -41,13 +44,12 @@ export default function Login() {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const isLoginMode = searchParams.get('mode') === 'login';
+    const [age, setAge] = React.useState('')
     const [consentAccepted, setConsentAccepted] = React.useState(false);
     const [isSubmitting, setIsSubmitting] = React.useState(false);
     const [formError, setFormError] = React.useState('');
     const requestedReturnTo = searchParams.get('returnTo');
-    const returnTo = requestedReturnTo?.startsWith('/') && !requestedReturnTo.startsWith('//')
-        ? requestedReturnTo
-        : '/Dashboard';
+    const returnTo = safeReturnPath(requestedReturnTo);
 
     React.useEffect(() => {
         // While a popup sign-in is in flight, handleGoogleAuth navigates once
@@ -58,6 +60,10 @@ export default function Login() {
     }, [user, isSubmitting, navigate, returnTo]);
 
     const handleGoogleAuth = async () => {
+        if (age !== 'adult') {
+            setFormError('You must be 18 or older to use Lekha Captions.')
+            return
+        }
         if (!consentAccepted) {
             setFormError('Please accept the Terms of Service and Privacy Policy to continue.');
             return;
@@ -81,8 +87,10 @@ export default function Login() {
             const result = await loginWithGoogle({
                 consent: {
                     granted: true,
-                    termsVersion: '2026-09-02',
-                    privacyVersion: '2026-09-06',
+                    adultConfirmed: true,
+                    startedAt: Date.now(),
+                    termsVersion: '2026-12-11',
+                    privacyVersion: '2026-12-11',
                 },
             });
             if (!result?.redirected) {
@@ -122,7 +130,7 @@ export default function Login() {
 
     return (
         <main className="flex min-h-screen items-center justify-center bg-[#0a0a0a] px-4">
-            <div className="w-full max-w-md rounded-2xl border border-white/10 bg-zinc-900 p-10 shadow-2xl">
+            <div className="w-full max-w-md rounded-2xl border border-white/10 bg-zinc-900 p-6 sm:p-9 shadow-2xl">
                 <div className="mb-6 flex rounded-xl bg-white/5 p-1">
                     <button
                         type="button"
@@ -145,9 +153,36 @@ export default function Login() {
                     <p className="text-base text-gray-400">{subtitle}</p>
                 </div>
 
+                <fieldset className="mb-4 text-sm text-gray-200">
+                    <legend className="mb-2 font-semibold">Are you 18 or older?</legend>
+                    <div className="flex gap-5">
+                        {['adult', 'minor'].map(value => (
+                            <label key={value} className="flex cursor-pointer items-center gap-2 py-2">
+                                <input type="radio" name="age" value={value} checked={age === value}
+                                    onChange={() => {
+                                        setAge(value)
+                                        setFormError('')
+                                        if (value === 'minor') {
+                                            setConsentAccepted(false)
+                                            setAdsConsent('denied')
+                                            setAnalyticsConsent('denied')
+                                        }
+                                    }} />
+                                {value === 'adult' ? 'Yes, I’m 18 or older' : 'No, I’m under 18'}
+                            </label>
+                        ))}
+                    </div>
+                    {age === 'minor' && <p role="alert" className="mt-2 text-amber-200">
+                        Lekha Captions is for adults only. You can still <a href="/HelpAndSupport?privacy=child" className="underline">request removal of your data</a>.
+                    </p>}
+                </fieldset>
+                <p className="mb-3 text-xs leading-5 text-gray-300">
+                    We use your Google profile to manage your account and record your age declaration, without collecting your birth date. We process uploads to create captions and exports. Do not upload identifiable children.
+                </p>
                 <label className="mb-5 flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-gray-300">
                     <input
                         type="checkbox"
+                        disabled={age === 'minor'}
                         checked={consentAccepted}
                         onChange={(event) => {
                             setConsentAccepted(event.target.checked);
@@ -161,7 +196,7 @@ export default function Login() {
                 <button
                     type="button"
                     onClick={handleGoogleAuth}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || age === 'minor'}
                     className="w-full flex items-center justify-center gap-3 rounded-lg border border-white/20 bg-white/5 px-4 py-3 font-medium text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <GoogleIcon />

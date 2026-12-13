@@ -4,7 +4,11 @@ Use this checklist for the controlled launch. The owner's essential-only scope
 in `CONTROLLED_LAUNCH_SCOPE.md` supersedes older enterprise/mass-launch approval
 requirements. Optional work is listed separately and is not marked completed.
 
+See the [11 December owner and live checklist](LAUNCH_FOLLOW_UP.md) before the next release. Deployment remains on hold until billing is resolved.
+
 ## Privacy + User Rights
+- [x] Local implementation covers adult declarations, revocable privacy nominations, privacy ticket deadlines and the [India breach procedure](INCIDENT_RESPONSE.md).
+- [ ] Verify [processor agreements](PROCESSOR_REVIEW.md), operational inbox coverage, legal retention scope, deployed TTL settings and the [privacy release checks](PRIVACY_OPERATIONS.md).
 - [x] User can export account data (`/api/account-export`)
 - [x] User can delete account data (`/api/account-delete`)
 - [x] Public privacy policy URL is linked in product footer

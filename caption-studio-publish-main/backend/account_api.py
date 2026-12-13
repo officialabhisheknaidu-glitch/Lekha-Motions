@@ -5,6 +5,7 @@ place and every caller sees it.
 """
 
 import hashlib
+import re
 import os
 import time
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ from dateutil.relativedelta import relativedelta
 from firebase_admin import auth as firebase_auth
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -65,6 +66,7 @@ def redeem_promo(req: RedeemPromoRequest, request: Request, response: Response):
     if not decoded:
         raise HTTPException(status_code=401, detail="Unauthorized")
     uid = decoded.get('uid')
+    request_security.assert_adult_account(uid)
 
     db = firebase_admin_setup.get_db()
     if not db:
@@ -132,7 +134,8 @@ class DeleteFileRequest(BaseModel):
 class AccountDataRequest(BaseModel):
     id_token: str = Field(min_length=1, max_length=8_192)
     org_id: str = Field(default="", max_length=128)
-    consent_granted: bool = False
+    consent_granted: StrictBool = False
+    adult_confirmed: StrictBool = False
     terms_version: str = Field(default="", max_length=40, pattern=r"^[0-9A-Za-z._-]*$")
     privacy_version: str = Field(default="", max_length=40, pattern=r"^[0-9A-Za-z._-]*$")
 
@@ -187,7 +190,7 @@ def _delete_user_document_tree(db, user_ref):
     for collection_name in (
         "payments", "export_usage", "drafts", "draft_revisions",
         "transcription_jobs", "operation_locks", "workspace_memberships",
-        "api_key_index",
+        "api_key_index", "consents",
     ):
         child_ref = user_ref.collection(collection_name)
         while True:
@@ -316,7 +319,6 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
     uid = (decoded_token.get("uid") or "").strip()
     if not uid:
         raise HTTPException(status_code=401, detail="Auth required")
-    request_security._assert_tenant_access(uid, decoded_token, req.org_id)
     db = firebase_admin_setup.get_db()
     if not db:
         raise HTTPException(status_code=503, detail="Database unavailable")
@@ -325,7 +327,8 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
     user_ref = db.collection("users").document(uid)
     # Existing accounts keep working while sign-ups are paused; only the first
     # bootstrap of a brand-new account is blocked.
-    if not user_ref.get().exists:
+    prior = user_ref.get()
+    if not prior.exists:
         operator_controls._assert_service_available("pause_signups")
         client_ip = request_guards._client_rate_key(request)
         for rate_key, rate_limit in (
@@ -350,6 +353,15 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
                 "code": email_policy.REJECTION_CODE,
                 "message": rejection,
             })
+    if req.consent_granted or req.adult_confirmed:
+        request_security.require_adult_declaration({
+            "adult_confirmed": req.adult_confirmed and req.consent_granted,
+            "accepted_terms_version": req.terms_version,
+            "accepted_privacy_version": req.privacy_version,
+        })
+    else:
+        request_security.require_adult_declaration((prior.to_dict() or {}) if prior.exists else {})
+    request_security._assert_tenant_access(uid, decoded_token, req.org_id)
     safe_profile = {
         "uid": uid,
         "org_id": request_security._tenant_id_from_token(decoded_token),
@@ -429,13 +441,12 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
             observability._audit_action("account_bootstrap_repaired_free_entitlement", uid, repair_result)
 
     if req.consent_granted:
-        if not req.terms_version or not req.privacy_version:
-            raise HTTPException(status_code=400, detail="Consent document versions are required")
         consent_key = hashlib.sha256(
             f"{uid}:{req.terms_version}:{req.privacy_version}:grant".encode("utf-8")
         ).hexdigest()
         consent_payload = {
             "action": "grant",
+            "adult_confirmed": True,
             "terms_version": req.terms_version,
             "privacy_version": req.privacy_version,
             "captured_at": datetime.now(timezone.utc),
@@ -447,11 +458,12 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
             user_ref.collection("consents").document(consent_key).create(consent_payload)
         except AlreadyExists:
             pass
-        user_ref.set({
+        user_ref.update({
+            "adult_confirmed": True,
             "accepted_terms_version": req.terms_version,
             "accepted_privacy_version": req.privacy_version,
             "consent_updated_at": datetime.now(timezone.utc),
-        }, merge=True)
+        })
         observability._audit_action("consent_granted", uid, {
             "terms_version": req.terms_version,
             "privacy_version": req.privacy_version,
@@ -461,6 +473,51 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
     if not user_doc.exists:
         raise HTTPException(status_code=503, detail="Account initialization unavailable")
     return {"success": True, "user": user_doc.to_dict() or {}, "account_created": account_created}
+
+
+class PrivacyNominee(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=5, max_length=254)
+
+
+class NominationRequest(BaseModel):
+    id_token: str = Field(min_length=1, max_length=8_192)
+    nominees: list[PrivacyNominee] = Field(max_length=5)
+    permission_confirmed: StrictBool = False
+
+
+@router.post("/api/account-nominees")
+def replace_nominees(req: NominationRequest):
+    """Replace the caller's entire list. An empty list revokes all nominations."""
+    principal = request_security._authenticate_media_request(req.id_token)
+    uid = principal["uid"]
+    if req.nominees and not req.permission_confirmed:
+        raise HTTPException(422, "Confirm that each nominee is an adult and agrees to be listed.")
+    contacts = []
+    seen = {str(principal.get("email") or "").strip().lower()}
+    for person in req.nominees:
+        name = " ".join(person.name.split())
+        email = person.email.strip().lower()
+        if not name or not name.isprintable() or not re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", email):
+            raise HTTPException(422, "Enter a name and valid email for each nominee.")
+        if email in seen:
+            raise HTTPException(422, "Each nominee must have a different email from you and other nominees.")
+        seen.add(email)
+        contacts.append({"name": name, "email": email})
+    db = firebase_admin_setup.get_db()
+    if db is None:
+        raise HTTPException(503, "Account storage unavailable.")
+    # update cannot recreate a deleted profile. No new login or data access is granted.
+    profile = db.collection("users").document(uid)
+    snapshot = profile.get()
+    if not snapshot.exists or (snapshot.to_dict() or {}).get("deletion_pending"):
+        raise HTTPException(409, "This account is unavailable.")
+    profile.update({
+        "privacy_nominees": contacts,
+        "nominees_updated_at": datetime.now(timezone.utc),
+    })
+    observability._audit_action("privacy_nominees_replaced", uid, {"count": len(contacts)})
+    return {"success": True, "nominees": contacts}
 
 
 @router.post("/api/account-export")

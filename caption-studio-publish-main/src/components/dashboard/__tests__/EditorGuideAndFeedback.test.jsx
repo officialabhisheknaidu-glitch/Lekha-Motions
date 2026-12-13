@@ -45,6 +45,19 @@ describe('EditorGuide', () => {
 })
 
 describe('FeedbackButton', () => {
+  it('includes the optional rating only in the confirmed feedback ticket', async () => {
+    apiRequest.mockResolvedValue({ ticket_id: 'SUP-2' })
+    render(<FeedbackButton email="asha@example.com" />)
+    fireEvent.click(screen.getByLabelText('Send feedback'))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '4' } })
+    fireEvent.change(screen.getByLabelText('Your feedback'), { target: { value: 'The editor is easy to use' } })
+    expect(apiRequest).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByText('Send feedback'))
+    await waitFor(() => expect(screen.getByText('Thanks, we got it.')).toBeTruthy())
+    expect(JSON.parse(apiRequest.mock.calls[0][1].body).description).toBe('Satisfaction 4/5\nThe editor is easy to use')
+  })
+
   it('sends feedback through the support intake', async () => {
     apiRequest.mockResolvedValue({ ticket_id: 'SUP-1' })
     render(<FeedbackButton email="asha@example.com" />)
@@ -53,6 +66,8 @@ describe('FeedbackButton', () => {
     expect(screen.getByText('support@lekhacaptions.com')).toBeTruthy()
     expect(screen.queryByDisplayValue('asha@example.com')).toBeNull()
     fireEvent.change(screen.getByLabelText('Your feedback'), { target: { value: 'Please add more fonts' } })
+    expect(screen.getByText('Send feedback').disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(screen.getByText('Send feedback'))
     await waitFor(() => expect(screen.getByText('Thanks, we got it.')).toBeTruthy())
     const [path, options] = apiRequest.mock.calls[0]
@@ -69,6 +84,8 @@ describe('FeedbackButton', () => {
     render(<FeedbackButton email="asha@example.com" />)
     fireEvent.click(screen.getByLabelText('Send feedback'))
     fireEvent.change(screen.getByLabelText('Your feedback'), { target: { value: 'Export was slow today' } })
+    expect(screen.getByText('Send feedback').disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(screen.getByText('Send feedback'))
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Too many support requests.'))
     expect(screen.getByLabelText('Your feedback').value).toBe('Export was slow today')
