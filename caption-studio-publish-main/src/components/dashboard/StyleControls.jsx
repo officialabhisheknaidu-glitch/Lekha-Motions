@@ -10,14 +10,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SelectGroup,
-  SelectLabel,
-  SelectSeparator,
 } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { FixedSizeList as List } from 'react-window';
-import AutoSizer from 'react-virtualized-auto-sizer';
-import { detectScript, getFontOptionsForScript, loadGoogleFont, popularLatinFonts } from './fontUtils';
+import { AutoSizer } from 'react-virtualized-auto-sizer';
+import { detectScript, scriptFontMap, loadGoogleFont } from './fontUtils';
 import {
   AlignLeft,
   AlignCenter,
@@ -33,14 +30,16 @@ import {
 
 const FontRow = React.memo(({ data, index, style }) => {
   const font = data.items[index];
-  const isSelected = data.selectedValue === font.value;
+  const isSelected = font ? data.selectedValue === font.value : false;
 
   React.useEffect(() => {
     // Only load standard weight for dropdown previews to save bandwidth
-    if (font.value && font.value !== '___CUSTOM___') {
+    if (font?.value && font.value !== '___CUSTOM___') {
       loadGoogleFont(font.value, [400]).catch(() => { });
     }
-  }, [font.value]);
+  }, [font?.value]);
+
+  if (!font) return null;
 
   return (
     <div
@@ -99,12 +98,11 @@ export default function StyleControls({ captionStyle, setCaptionStyle, setCaptio
   // Detect script from captions and get appropriate fonts
   const [detectedScript, setDetectedScript] = React.useState('latin');
   const [availableFonts, setAvailableFonts] = React.useState(
-    getFontOptionsForScript('latin').map(f => ({ value: f.name, label: f.name }))
+    (scriptFontMap.latin).map(f => ({ value: f.name, label: f.name }))
   );
 
   const [customFontInput, setCustomFontInput] = useState('');
-  const [fontSuggestions, setFontSuggestions] = useState([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
+
   const [googleFontsList, setGoogleFontsList] = useState([]);
 
   React.useEffect(() => {
@@ -131,7 +129,7 @@ export default function StyleControls({ captionStyle, setCaptionStyle, setCaptio
         const prevScript = detectedScript;
         setDetectedScript(script);
 
-        const scriptFonts = getFontOptionsForScript(script);
+        const scriptFonts = scriptFontMap[script] || scriptFontMap.latin;
         const fontList = scriptFonts.map(f => ({ value: f.name, label: f.name }));
         setAvailableFonts(fontList);
 
@@ -343,18 +341,15 @@ export default function StyleControls({ captionStyle, setCaptionStyle, setCaptio
                     const sourceList = googleFontsList.length > 0 ? googleFontsList : availableFonts;
 
                     // Filter logic: match search.
-                    let filtered = sourceList.filter(f => f.value.toLowerCase().includes(search));
+                    let filtered = sourceList.filter(f => f?.value?.toLowerCase().includes(search));
 
                     // Sorting logic: Default -> Native Script -> All Others
-                    // We execute this to prioritize highly readable fonts at the top by default 
-                    const defaultNames = availableFonts.filter(f => popularLatinFonts.some(p => p.name === f.value) || f.value === 'Inter').map(f => f.value);
-                    const nativeNames = availableFonts.filter(f => !popularLatinFonts.some(p => p.name === f.value) && f.value !== '___CUSTOM___' && f.value !== 'Inter').map(f => f.value);
+                    // We execute this to prioritize all pre-loaded native language / highly readable text at the top
+                    const defaultNames = availableFonts.map(f => f?.value);
+                    const defaults = filtered.filter(f => defaultNames.includes(f?.value));
+                    const others = filtered.filter(f => !defaultNames.includes(f?.value));
 
-                    const defaults = filtered.filter(f => defaultNames.includes(f.value));
-                    const natives = filtered.filter(f => nativeNames.includes(f.value));
-                    const others = filtered.filter(f => !defaultNames.includes(f.value) && !nativeNames.includes(f.value));
-
-                    filtered = [...defaults, ...natives, ...others];
+                    filtered = [...defaults, ...others];
 
                     if (filtered.length === 0) {
                       return <div className="p-8 text-center text-sm text-gray-500 flex flex-col items-center justify-center h-full">
@@ -364,37 +359,33 @@ export default function StyleControls({ captionStyle, setCaptionStyle, setCaptio
                     }
 
                     return (
-                      <AutoSizer>
-                        {({ height, width }) => (
-                          <List
-                            height={height}
-                            itemCount={filtered.length}
-                            itemSize={44}
-                            width={width}
-                            itemData={{
-                              items: filtered,
-                              selectedValue: getCurrentValue('font_family', 'Inter'),
-                              onSelect: async (fontName) => {
-                                try {
-                                  // Load full weights when the user actually commits to selecting the font
-                                  await loadGoogleFont(fontName, [300, 400, 500, 600, 700, 800]);
-                                  setAvailableFonts(prev => {
-                                    if (!prev.find(f => f.value === fontName)) {
-                                      return [{ value: fontName, label: fontName }, ...prev];
-                                    }
-                                    return prev;
-                                  });
-                                  updateStyle('font_family', fontName);
-                                } catch (error) {
-                                  console.warn('Font load error:', error);
+                      <List
+                        height={360}
+                        itemCount={filtered.length}
+                        itemSize={44}
+                        width={320}
+                        itemData={{
+                          items: filtered,
+                          selectedValue: getCurrentValue('font_family', 'Inter'),
+                          onSelect: async (fontName) => {
+                            try {
+                              // Load full weights when the user actually commits to selecting the font
+                              await loadGoogleFont(fontName, [300, 400, 500, 600, 700, 800]);
+                              setAvailableFonts(prev => {
+                                if (!prev.find(f => f?.value === fontName)) {
+                                  return [{ value: fontName, label: fontName }, ...prev];
                                 }
-                              }
-                            }}
-                          >
-                            {FontRow}
-                          </List>
-                        )}
-                      </AutoSizer>
+                                return prev;
+                              });
+                              updateStyle('font_family', fontName);
+                            } catch (error) {
+                              console.warn('Font load error:', error);
+                            }
+                          }
+                        }}
+                      >
+                        {FontRow}
+                      </List>
                     );
                   })()}
                 </div>

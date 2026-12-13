@@ -56,29 +56,37 @@ export function AuthProvider({ children }) {
             setLoading(false);
             return;
         }
-        const unsubscribe = onAuthStateChanged(auth, (user) => {
-            setCurrentUser(user);
-            // Unblock the app immediately — don't wait for Firestore
+
+        try {
+            const unsubscribe = onAuthStateChanged(auth, (user) => {
+                setCurrentUser(user);
+                // Unblock the app immediately — don't wait for Firestore
+                setLoading(false);
+
+
+                if (user) {
+                    // Fetch Firestore data in the background (non-blocking)
+                    const userRef = doc(db, 'users', user.uid);
+                    getDoc(userRef)
+                        .then((userSnap) => {
+                            if (userSnap.exists()) {
+                                setUserData(userSnap.data());
+                            }
+                        })
+                        .catch((error) => {
+                            console.warn('Failed to fetch user data from Firestore:', error.message);
+                        });
+                } else {
+                    setUserData(null);
+                }
+            });
+
+            return unsubscribe;
+        } catch (err) {
+            console.error('Firebase Auth Init Error:', err);
             setLoading(false);
-
-            if (user) {
-                // Fetch Firestore data in the background (non-blocking)
-                const userRef = doc(db, 'users', user.uid);
-                getDoc(userRef)
-                    .then((userSnap) => {
-                        if (userSnap.exists()) {
-                            setUserData(userSnap.data());
-                        }
-                    })
-                    .catch((error) => {
-                        console.warn('Failed to fetch user data from Firestore:', error.message);
-                    });
-            } else {
-                setUserData(null);
-            }
-        });
-
-        return unsubscribe;
+            return () => { };
+        }
     }, []);
 
     // Force a refresh of user data (useful after a Razorpay payment succeeds)
@@ -111,7 +119,7 @@ export function AuthProvider({ children }) {
 
     return (
         <AuthContext.Provider value={value}>
-            {!loading && children}
+            {children}
         </AuthContext.Provider>
     );
 }

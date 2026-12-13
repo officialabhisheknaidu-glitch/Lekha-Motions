@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Upload, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 
 import { useAuth } from '@/lib/AuthContext';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
@@ -69,6 +69,7 @@ const defaultCaptionStyle = {
 
 export default function Dashboard() {
   const { currentUser, userData, loginWithGoogle } = useAuth();
+  const location = useLocation();
 
   const [isPricingModalOpen, setIsPricingModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -109,64 +110,47 @@ export default function Dashboard() {
   // Waveform data for timeline
   const [waveformData, setWaveformData] = useState(null);
 
-  // Load user data and restore from localStorage
+  // Force a clean session natively on page load, unless navigating back from Account
   useEffect(() => {
-    // Check URL params for session handling
-    const params = new URLSearchParams(window.location.search);
-    const sessionReset = params.get('session_reset') === 'true';
-    const actionUpload = params.get('action') === 'upload';
+    const isNavigationRestore = location.state?.restoreSession;
 
-    if (sessionReset) {
-      // CLEAR EVERYTHING: New Session Start
-      localStorage.removeItem('captionEditorState');
-      setVideoUrl('');
-      setCaptions([]);
-      setCaptionStyle(defaultCaptionStyle);
-      setProjectId(null);
-      setDuration(0);
-      setCurrentTime(0);
-      setHistory([]);
-      setHistoryIndex(-1);
-
-      // Do NOT open modal immediately - User wants empty state first
-      setIsUploadModalOpen(false);
-
-      // Clean up URL
-      const newUrl = window.location.pathname;
-      window.history.replaceState({}, '', newUrl);
-    } else {
-      // NORMAL LOAD: Restore state from localStorage if available
+    if (isNavigationRestore) {
       try {
         const savedState = localStorage.getItem('captionEditorState');
         if (savedState) {
           const parsed = JSON.parse(savedState);
-          // Restore basic data
           if (parsed.videoUrl) setVideoUrl(parsed.videoUrl);
           if (parsed.captions) setCaptions(parsed.captions);
           if (parsed.captionStyle) setCaptionStyle(parsed.captionStyle);
           if (parsed.projectId) setProjectId(parsed.projectId);
-          if (parsed.settings) setSettings(parsed.settings);
           if (parsed.duration) setDuration(parsed.duration);
           if (parsed.fileId) setFileId(parsed.fileId);
           if (parsed.originalFileName) setOriginalFileName(parsed.originalFileName);
-
-          // Restore UI state (modal open/close)
-          if (parsed.isUploadModalOpen) setIsUploadModalOpen(true);
-        } else {
-          // No saved state? If action=upload, open modal
-          if (actionUpload) {
-            setIsUploadModalOpen(true);
-          }
+          if (parsed.settings) setSettings(parsed.settings);
+          setIsLoaded(true);
+          return; // Skip wiping logic
         }
       } catch (e) {
-        console.warn('Failed to restore state:', e);
+        console.warn('Restore failed:', e);
       }
+    }
 
-      // Clean up action param if it exists
-      if (actionUpload) {
-        const newUrl = window.location.pathname;
-        window.history.replaceState({}, '', newUrl);
-      }
+    localStorage.removeItem('captionEditorState');
+
+    setVideoUrl('');
+    setCaptions([]);
+    setCaptionStyle(defaultCaptionStyle);
+    setProjectId(null);
+    setDuration(0);
+    setCurrentTime(0);
+    setHistory([]);
+    setHistoryIndex(-1);
+    setIsUploadModalOpen(false);
+
+    // Clean up URL parameters if they exist
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') || params.get('session_reset')) {
+      window.history.replaceState({}, '', window.location.pathname);
     }
 
     setIsLoaded(true);

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Crown, Calendar, Video, LogOut, Mail, User, Receipt } from 'lucide-react';
+import { ArrowLeft, Crown, LogOut, Mail, User } from 'lucide-react';
 import PricingModal from '@/components/dashboard/PricingModal';
 import { useAuth } from '@/lib/AuthContext';
 import { db } from '@/lib/firebase';
@@ -17,6 +17,7 @@ const PLAN_LIMITS = {
 
 export default function UserAccount() {
   const { currentUser, userData, logout } = useAuth();
+  const navigate = useNavigate();
   const [isPricingModalOpen, setIsPricingModalOpen] = useState(false);
   const [isRenewalModalOpen, setIsRenewalModalOpen] = useState(false);
   const [payments, setPayments] = useState([]);
@@ -60,7 +61,7 @@ export default function UserAccount() {
     }
   };
 
-  const handleSelectPlan = async (planId) => {
+  const handleSelectPlan = async () => {
     setIsPricingModalOpen(false);
   };
 
@@ -99,10 +100,10 @@ export default function UserAccount() {
       {/* Header */}
       <div className="border-b border-white/10 bg-zinc-900/50 backdrop-blur-sm">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link to={createPageUrl('Dashboard')} className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors">
+          <button onClick={() => navigate('/dashboard', { state: { restoreSession: true } })} className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors">
             <ArrowLeft className="w-5 h-5" />
             <span className="text-sm">Back to Dashboard</span>
-          </Link>
+          </button>
           <Button
             onClick={handleLogout}
             variant="ghost"

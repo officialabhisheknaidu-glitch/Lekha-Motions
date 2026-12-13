@@ -124,9 +124,10 @@ export default function PricingSection() {
         handler: async (response) => {
           const expiryDate = new Date();
           expiryDate.setDate(expiryDate.getDate() + (isYearly && plan.id === 'monthly' ? 365 : plan.validDays));
+          const actualPlanId = isYearly && plan.id === 'monthly' ? 'yearly_pro' : plan.id;
 
           localStorage.setItem('captionStudioPlan', JSON.stringify({
-            subscription_plan: plan.id,
+            subscription_plan: actualPlanId,
             subscription_expiry: expiryDate.toISOString(),
             credits_total: plan.credits,
             credits_remaining: plan.credits,

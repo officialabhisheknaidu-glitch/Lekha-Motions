@@ -473,6 +473,10 @@ export const scriptFontMap = {
     { name: 'Unna', weights: [400, 700] },
     { name: 'Arimo', weights: [400, 500, 600, 700] },
     { name: 'Orbitron', weights: [400, 500, 600, 700, 800] },
+    { name: 'Source Sans Pro', weights: [400, 600, 700] },
+    { name: 'Slabo 27px', weights: [400] },
+    { name: 'PT Sans', weights: [400, 700] },
+    { name: 'Noto Sans', weights: [400, 700] }
   ]
 };
 
@@ -482,15 +486,41 @@ export const popularLatinFonts = [
   { name: 'Montserrat', weights: [300, 400, 500, 600, 700, 800] },
   { name: 'Roboto', weights: [300, 400, 500, 700] },
   { name: 'Anton', weights: [400] },
+  { name: 'Archivo Black', weights: [400] },
   { name: 'Bebas Neue', weights: [400] },
   { name: 'Oswald', weights: [300, 400, 500, 600, 700] },
   { name: 'Lato', weights: [300, 400, 700] },
   { name: 'Raleway', weights: [300, 400, 500, 600, 700, 800] },
   { name: 'Open Sans', weights: [300, 400, 500, 600, 700, 800] },
+  { name: 'Playfair Display', weights: [400, 500, 600, 700, 800] },
   { name: 'Nunito', weights: [300, 400, 500, 600, 700, 800] },
+  { name: 'Quicksand', weights: [300, 400, 500, 600, 700] },
+  { name: 'Rubik', weights: [300, 400, 500, 600, 700, 800] },
+  { name: 'Space Grotesk', weights: [300, 400, 500, 600, 700] },
+  { name: 'Comfortaa', weights: [300, 400, 500, 600, 700] },
+  { name: 'Fredoka', weights: [300, 400, 500, 600, 700] },
+  { name: 'Exo 2', weights: [300, 400, 500, 600, 700, 800] },
   { name: 'Permanent Marker', weights: [400] },
+  { name: 'Pacifico', weights: [400] },
+  { name: 'Rock Salt', weights: [400] },
+  { name: 'Cinzel', weights: [400, 500, 600, 700, 800] },
+  { name: 'Lora', weights: [400, 500, 600, 700] },
+  { name: 'Merriweather', weights: [300, 400, 700] },
+  { name: 'Libre Baskerville', weights: [400, 700] },
+  { name: 'Cormorant Garamond', weights: [300, 400, 500, 600, 700] },
+  { name: 'Bodoni Moda', weights: [400, 500, 600, 700, 800] },
+  { name: 'Josefin Sans', weights: [300, 400, 500, 600, 700] },
+  { name: 'League Spartan', weights: [300, 400, 500, 600, 700, 800] },
+  { name: 'Varela Round', weights: [400] },
+  { name: 'Work Sans', weights: [300, 400, 500, 600, 700, 800] },
+  { name: 'Mulish', weights: [300, 400, 500, 600, 700, 800] },
+  { name: 'Source Sans 3', weights: [300, 400, 500, 600, 700, 800] },
+  { name: 'Marcellus', weights: [400] },
+  { name: 'Cardo', weights: [400, 700] },
+  { name: 'Unna', weights: [400, 700] },
+  { name: 'Arimo', weights: [400, 500, 600, 700] },
+  { name: 'Orbitron', weights: [400, 500, 600, 700, 800] },
 ];
-
 export function getFontOptionsForScript(script) {
   if (script === 'latin') return scriptFontMap.latin;
   const nativeFonts = scriptFontMap[script] || [];

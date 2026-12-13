@@ -7,7 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { getFontOptionsForScript } from './fontUtils';
+import { scriptFontMap } from './fontUtils';
 
 const fontWeights = [
   { value: '300', label: 'Thin' },
@@ -22,7 +22,8 @@ const fontWeights = [
 ];
 
 export default function WordStyleMenu({ position, onApply, onClose, detectedScript = 'latin' }) {
-  const scriptFonts = getFontOptionsForScript(detectedScript).map(f => f.name);
+  const scriptOptions = scriptFontMap[detectedScript] || scriptFontMap.latin;
+  const scriptFonts = scriptOptions.map(f => f.name);
   const [selectedFont, setSelectedFont] = useState(scriptFonts[0] || 'Inter');
   const [selectedWeight, setSelectedWeight] = useState('500');
 
@@ -42,24 +43,24 @@ export default function WordStyleMenu({ position, onApply, onClose, detectedScri
   };
 
   return (
-    <div 
+    <div
       className="word-style-menu absolute z-50 bg-zinc-900 border border-white/10 rounded-lg p-3 shadow-2xl"
-      style={{ 
-        left: position.x, 
+      style={{
+        left: position.x,
         top: position.y,
         minWidth: '200px'
       }}
     >
       <p className="text-xs text-gray-500 mb-2">Style Selected Word</p>
-      
+
       <Select value={selectedFont} onValueChange={setSelectedFont}>
         <SelectTrigger className="bg-zinc-800 border-white/10 text-white text-sm mb-2">
           <SelectValue />
         </SelectTrigger>
         <SelectContent className="bg-zinc-900 border-white/10">
           {scriptFonts.map(font => (
-            <SelectItem 
-              key={font} 
+            <SelectItem
+              key={font}
               value={font}
               className="text-white hover:bg-white/10 text-sm"
               style={{ fontFamily: font }}
@@ -76,8 +77,8 @@ export default function WordStyleMenu({ position, onApply, onClose, detectedScri
         </SelectTrigger>
         <SelectContent className="bg-zinc-900 border-white/10 max-h-60">
           {fontWeights.map((weight, idx) => (
-            <SelectItem 
-              key={idx} 
+            <SelectItem
+              key={idx}
               value={weight.value}
               className="text-white hover:bg-white/10 text-sm"
               style={{ fontWeight: weight.value }}
@@ -88,8 +89,8 @@ export default function WordStyleMenu({ position, onApply, onClose, detectedScri
         </SelectContent>
       </Select>
 
-      <Button 
-        size="sm" 
+      <Button
+        size="sm"
         onClick={handleApply}
         className="w-full bg-purple-600 hover:bg-purple-700"
       >

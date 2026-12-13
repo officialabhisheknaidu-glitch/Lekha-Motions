@@ -16,17 +16,17 @@ export default defineConfig({
     proxy: {
       // 1. Send API requests to Python
       '/api': {
-        target: 'http://0.0.0.0:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
       // 2. Send Video requests to Python (FIXES BLACK SCREEN)
       '/uploads': {
-        target: 'http://0.0.0.0:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
       // 3. Send Export requests to Python
       '/exports': {
-        target: 'http://0.0.0.0:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       }
     }

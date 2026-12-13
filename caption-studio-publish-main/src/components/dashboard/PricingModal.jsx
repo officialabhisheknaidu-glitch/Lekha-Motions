@@ -180,10 +180,12 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
       const idToken = await currentUser.getIdToken();
 
       // 2. Call our backend to create a Razorpay Order
+      const actualPlanId = isYearly && plan.id === 'monthly_pro' ? 'yearly_pro' : plan.id;
+
       const orderRes = await fetch('/api/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan_id: plan.id, id_token: idToken })
+        body: JSON.stringify({ plan_id: actualPlanId, id_token: idToken })
       });
 
       const orderData = await orderRes.json();
@@ -370,7 +372,7 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
                 ) : (plan.id === 'weekly_creator' && isMonthlyOrYearly) ? (
                   'Unavailable on standard plans'
                 ) : (
-                  `Select ${plan.name}`
+                  `Select ${isYearly && plan.id === 'monthly_pro' ? 'Yearly Pro' : plan.name}`
                 )}
               </Button>
             </div>
