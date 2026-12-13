@@ -589,7 +589,7 @@ assertIncludes("export renderer blocks arbitrary network requests", renderer, "s
 assertIncludes("export renderer uses the guarded browser launcher", renderer, "browserLaunchOptions(viewport)")
 assertIncludes("export renderer can reuse a warm browser", renderer, "connectWarmBrowser(puppeteer)")
 assertIncludes("export renderer skips remote fetches for packaged fonts", renderer, "needsRemoteRenderFont")
-assertIncludes("production forbids disabling the browser sandbox", browserRuntime, "PUPPETEER_DISABLE_SANDBOX is forbidden in production")
+assertIncludes("disabling the browser sandbox requires an explicit local environment", browserRuntime, "PUPPETEER_DISABLE_SANDBOX requires an explicit development or test environment")
 assertIncludes("renderer scopes its CI sandbox workaround", browserRuntime, "process.env.CI === 'true'")
 
 assertFile("container deployment definition exists", "Dockerfile")
@@ -602,9 +602,10 @@ assertIncludes("container installs repository render fonts for Chromium", docker
 assertIncludes("container refreshes the system font cache", dockerfile, "fc-cache -f")
 assertIncludes("container builds the complete template font bundle", dockerfile, "build_render_font_bundle.mjs")
 assertIncludes("renderer verifies and injects bundled fonts", renderer, "bundled font digest mismatch")
-assertIncludes("container scopes the Chromium sandbox workaround to Railway", dockerfile, "PUPPETEER_CONTAINER_NO_SANDBOX=1")
+assertIncludes("container installs the Chromium runtime sandbox", dockerfile, "chromium-sandbox")
+assertExcludes("container keeps the runtime Chromium sandbox enabled", dockerfile, "PUPPETEER_CONTAINER_NO_SANDBOX")
 assertIncludes("container installs the hashed backend dependency lock", dockerfile, "--require-hashes -r backend/requirements.lock")
-assertIncludes("export renderer supports the scoped Chromium sandbox workaround", browserRuntime, "PUPPETEER_CONTAINER_NO_SANDBOX")
+assertExcludes("export renderer has no container sandbox bypass", browserRuntime, "PUPPETEER_CONTAINER_NO_SANDBOX")
 assertIncludes("container defines the API process", dockerfile, "uvicorn backend.main:app")
 assertIncludes("container starts clamd with the transcription worker", dockerfile, "clamd --config-file=/app/deploy/clamav/clamd.conf & exec python3 -m backend.worker")
 

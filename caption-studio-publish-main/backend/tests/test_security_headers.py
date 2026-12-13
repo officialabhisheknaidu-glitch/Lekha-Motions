@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 import unittest
@@ -10,6 +11,16 @@ import main
 
 
 class SecurityHeaderTests(unittest.TestCase):
+    def test_access_log_keeps_the_route_but_discards_the_query(self):
+        logger = logging.getLogger("uvicorn.access")
+        with self.assertLogs(logger, level="INFO") as captured:
+            logger.info(
+                '%s - "%s %s HTTP/%s" %d',
+                "203.0.113.9:443", "GET", "/api/media/upload/fixture?token=example", "1.1", 200,
+            )
+        self.assertIn('"GET /api/media/upload/fixture HTTP/1.1" 200', captured.output[0])
+        self.assertNotIn("token=example", captured.output[0])
+
     def test_production_responses_require_https(self):
         # The helper lives in request_security.py; it must read the production
         # flag from settings, not from its own module namespace.

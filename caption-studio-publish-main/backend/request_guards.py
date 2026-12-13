@@ -266,28 +266,36 @@ def _rate_limit_redis_key(store: Dict[str, list], key: str) -> str:
 
 
 def _client_rate_key(request: Request) -> str:
-    """Return the end-user address when Railway is the immediate peer."""
+    """Use a forwarded address only when its immediate sender is trusted."""
     peer = (request.client.host if request.client else "").strip()
     try:
-        peer_is_public = ipaddress.ip_address(peer).is_global
+        address = ipaddress.ip_address(peer)
     except ValueError:
-        peer_is_public = False
-    if peer_is_public:
-        return peer
+        return peer or "unknown"
 
-    # Railway documents X-Real-IP as the original client address. Keep a final
-    # X-Forwarded-For fallback for compatible local/reverse-proxy deployments.
-    forwarded_candidates = [request.headers.get("x-real-ip", "")]
-    forwarded_for = request.headers.get("x-forwarded-for", "")
-    forwarded_candidates.extend(reversed(forwarded_for.split(",")))
-    for candidate in forwarded_candidates:
-        safe_candidate = candidate.strip().strip("[]")
+    networks = settings.TRUSTED_PROXY_NETWORKS
+    if not any(address in network for network in networks):
+        return str(address)
+
+    header = settings.TRUSTED_PROXY_CLIENT_IP_HEADER
+    values = request.headers.getlist(header)
+    if len(values) != 1:
+        return str(address)
+    if header == "x-real-ip":
         try:
-            ipaddress.ip_address(safe_candidate)
-            return safe_candidate
+            return str(ipaddress.ip_address(values[0].strip()))
         except ValueError:
-            continue
-    return peer or "unknown"
+            return str(address)
+
+    # Only the part of the chain added by trusted proxies is authoritative.
+    for candidate in reversed(values[0].split(",")):
+        try:
+            forwarded = ipaddress.ip_address(candidate.strip())
+        except ValueError:
+            return str(address)
+        if not any(forwarded in network for network in networks):
+            return str(forwarded)
+    return str(address)
 
 
 def _check_rate(store: Dict[str, list], key: str, limit: int, window: int = 3600):

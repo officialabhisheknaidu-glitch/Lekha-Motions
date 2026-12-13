@@ -44,7 +44,7 @@ for (const capturedTemplatePath of capturedTemplatePaths) {
 for (const required of [
   'const allowedTags = new Set',
   'await page.setRequestInterception(true)',
-  'PUPPETEER_DISABLE_SANDBOX is forbidden in production',
+  'PUPPETEER_DISABLE_SANDBOX requires an explicit development or test environment',
   'Template markup contains unsafe elements or attributes',
 ]) {
   const haystack = required.startsWith('Template markup')

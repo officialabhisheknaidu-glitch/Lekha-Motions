@@ -8,11 +8,13 @@ import sys
 import tempfile
 import time
 from datetime import date, datetime, timedelta, timezone
+from ipaddress import ip_network
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
+from starlette.datastructures import Headers
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import main
@@ -83,21 +85,36 @@ class ApiContractTests(unittest.TestCase):
     def test_client_rate_key_uses_forwarded_user_ip_behind_railway(self):
         request = SimpleNamespace(
             client=SimpleNamespace(host="100.64.0.4"),
-            headers={
+            headers=Headers({
                 "x-real-ip": "203.0.113.27",
                 "x-forwarded-for": "198.51.100.18",
-            },
+            }),
         )
 
-        self.assertEqual(main.request_guards._client_rate_key(request), "203.0.113.27")
+        with patch.object(main.settings, "TRUSTED_PROXY_NETWORKS", (ip_network("100.64.0.4/32"),)):
+            self.assertEqual(main.request_guards._client_rate_key(request), "203.0.113.27")
 
-    def test_client_rate_key_ignores_forwarding_header_for_public_direct_peer(self):
+    def test_client_rate_key_ignores_headers_from_untrusted_peers(self):
+        for peer in ("8.8.8.8", "100.64.0.9"):
+            with self.subTest(peer=peer):
+                request = SimpleNamespace(
+                    client=SimpleNamespace(host=peer),
+                    headers=Headers({"x-real-ip": "203.0.113.99"}),
+                )
+                with patch.object(main.settings, "TRUSTED_PROXY_NETWORKS", (ip_network("100.64.0.4/32"),)):
+                    self.assertEqual(main.request_guards._client_rate_key(request), peer)
+
+    def test_client_rate_key_uses_only_the_trusted_part_of_a_forwarding_chain(self):
         request = SimpleNamespace(
-            client=SimpleNamespace(host="8.8.8.8"),
-            headers={"x-forwarded-for": "203.0.113.99"},
+            client=SimpleNamespace(host="100.64.0.4"),
+            headers=Headers({
+                "x-real-ip": "203.0.113.20",
+                "x-forwarded-for": "203.0.113.21, 203.0.113.22, 100.64.0.5",
+            }),
         )
-
-        self.assertEqual(main.request_guards._client_rate_key(request), "8.8.8.8")
+        with patch.object(main.settings, "TRUSTED_PROXY_NETWORKS", (ip_network("100.64.0.4/31"),)), \
+                patch.object(main.settings, "TRUSTED_PROXY_CLIENT_IP_HEADER", "x-forwarded-for"):
+            self.assertEqual(main.request_guards._client_rate_key(request), "203.0.113.22")
 
     def test_export_daily_limit_is_enforced_when_not_disabled(self):
         user_data = {

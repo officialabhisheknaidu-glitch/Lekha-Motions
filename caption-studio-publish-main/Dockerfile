@@ -50,6 +50,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 ENTRYPOINT ["dumb-init", "--"]
 
 FROM python-runtime AS api
+# The app validates forwarding headers against its own ingress allowlist.
+ENV FORWARDED_ALLOW_IPS=""
 CMD ["sh", "-c", "exec python3 -m uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --limit-concurrency ${UVICORN_LIMIT_CONCURRENCY:-64} --backlog ${UVICORN_BACKLOG:-512} --timeout-keep-alive ${UVICORN_KEEP_ALIVE_SECONDS:-10}"]
 
 FROM python-runtime AS transcription
@@ -64,7 +66,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PUPPETEER_CACHE_DIR=/app/.cache/puppeteer \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
-    PUPPETEER_CONTAINER_NO_SANDBOX=1 \
     RENDER_BROWSER_REUSE=1 \
     PREFER_PACKAGED_RENDER_FONTS=1 \
     RENDER_FONT_BUNDLE_PATH=/app/.render_fonts/fonts.css \
@@ -73,7 +74,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WORKER_QUEUES=caption_export_fast,caption_export_jobs,caption_export_heavy
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        python3 python3-pip ffmpeg ca-certificates chromium dumb-init fonts-liberation \
+        python3 python3-pip ffmpeg ca-certificates chromium chromium-sandbox dumb-init fonts-liberation \
         fontconfig fonts-inter fonts-noto-core \
         libasound2 libatk-bridge2.0-0 libatk1.0-0 libcairo2 libcups2 libdbus-1-3 \
         libdrm2 libgbm1 libglib2.0-0 libgtk-3-0 libnspr4 libnss3 libpango-1.0-0 \
@@ -83,7 +84,9 @@ RUN apt-get update \
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-RUN node --input-type=module -e "import puppeteer from 'puppeteer'; const browser = await puppeteer.launch({headless: true, executablePath: process.env.PUPPETEER_EXECUTABLE_PATH, args: ['--no-sandbox', '--disable-setuid-sandbox']}); const page = await browser.newPage(); await page.setContent('<p>renderer-ready</p>'); await browser.close();"
+# The build smoke renders a fixed local fixture with networking disabled.
+# Customer renders use the sandboxed runtime launcher below.
+RUN --network=none node --input-type=module -e "import puppeteer from 'puppeteer'; const browser = await puppeteer.launch({headless: true, executablePath: process.env.PUPPETEER_EXECUTABLE_PATH, args: ['--no-sandbox', '--disable-setuid-sandbox']}); const page = await browser.newPage(); await page.setContent('<p>renderer-ready</p>'); await browser.close();"
 COPY backend/requirements.lock backend/requirements.lock
 RUN python3 -m pip install --break-system-packages --no-cache-dir --require-hashes -r backend/requirements.lock
 COPY . .

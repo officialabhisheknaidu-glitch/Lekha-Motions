@@ -4,6 +4,7 @@ Callers use it as a module (`request_security.NAME`), so a test patches one
 place and every caller sees it.
 """
 
+import logging
 import os
 from fastapi import HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -23,6 +24,20 @@ except ImportError:  # Direct execution from backend/ remains supported.
     import app_state
     import firebase_admin_setup
     import observability
+
+
+def _redact_access_log_query(record: logging.LogRecord) -> bool:
+    """Keep the Uvicorn access-log path and omit query-string credentials."""
+    args = record.args
+    if not isinstance(args, tuple) or len(args) != 5 or not isinstance(args[2], str):
+        return False
+    client, method, target, version, status = args
+    record.args = (client, method, target.partition("?")[0], version, status)
+    return True
+
+
+def _configure_access_logging() -> None:
+    logging.getLogger("uvicorn.access").addFilter(_redact_access_log_query)
 
 
 def _apply_security_headers(response: Response) -> Response:

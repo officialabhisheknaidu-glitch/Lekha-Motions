@@ -1,0 +1,17 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /caption-studio-publish-main
+      - /caption-studio-publish-main/landing-next
+      - /caption-studio-publish-main/marketing/launch-film-v7/film
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /caption-studio-publish-main/backend
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

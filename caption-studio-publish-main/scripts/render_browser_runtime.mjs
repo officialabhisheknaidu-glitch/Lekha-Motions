@@ -15,13 +15,14 @@ export function findChromeExecutable() {
 }
 
 export function browserLaunchOptions(viewport) {
-  const runtimeEnv = String(process.env.APP_ENV || process.env.ENV || '').toLowerCase()
+  const runtimeEnv = String(process.env.APP_ENV || process.env.ENV || '').trim().toLowerCase()
+  const production = runtimeEnv === 'production' || runtimeEnv === 'prod'
+  const localRuntime = ['development', 'dev', 'local', 'test', 'testing'].includes(runtimeEnv)
   const disableSandbox = process.env.PUPPETEER_DISABLE_SANDBOX === '1'
-  const containerSandboxBypass = process.env.PUPPETEER_CONTAINER_NO_SANDBOX === '1'
-  const ciSandboxBypass = process.env.CI === 'true'
+  const ciSandboxBypass = !production && process.env.CI === 'true'
     && process.env.PUPPETEER_CI_NO_SANDBOX === '1'
-  if (disableSandbox && runtimeEnv === 'production') {
-    throw new Error('PUPPETEER_DISABLE_SANDBOX is forbidden in production')
+  if (disableSandbox && !localRuntime) {
+    throw new Error('PUPPETEER_DISABLE_SANDBOX requires an explicit development or test environment')
   }
   const args = [
     '--disable-gpu',
@@ -41,7 +42,7 @@ export function browserLaunchOptions(viewport) {
     args.push('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost')
     args.push('--no-proxy-server')
   }
-  if (disableSandbox || containerSandboxBypass || ciSandboxBypass) {
+  if (disableSandbox || ciSandboxBypass) {
     args.push('--no-sandbox', '--disable-setuid-sandbox')
   }
   return {

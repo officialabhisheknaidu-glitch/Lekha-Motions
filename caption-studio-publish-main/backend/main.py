@@ -169,6 +169,7 @@ async def app_lifespan(_app: FastAPI):
         await shutdown_event()
 
 
+request_security._configure_access_logging()
 app = FastAPI(lifespan=app_lifespan)
 app.add_middleware(
     RailwayIdleConnectionsMiddleware,

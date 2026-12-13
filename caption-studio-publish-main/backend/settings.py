@@ -6,6 +6,7 @@ as `settings.NAME` rather than importing names, so a test can patch a value in
 one place and every caller sees it.
 """
 
+import ipaddress
 import json
 import os
 import secrets
@@ -358,6 +359,20 @@ if _IS_PRODUCTION:
         raise RuntimeError("ALLOWED_ORIGINS must be set in production (ENV=production).")
     if any(origin == "*" for origin in ALLOWED_ORIGINS):
         raise RuntimeError("Wildcard CORS origins are not allowed in production.")
+
+# Trust a forwarding header only on an explicitly configured ingress.
+TRUSTED_PROXY_NETWORKS = tuple(
+    ipaddress.ip_network(cidr.strip())
+    for cidr in os.environ.get("TRUSTED_PROXY_CIDRS", "").split(",")
+    if cidr.strip()
+)
+if any(network.prefixlen == 0 for network in TRUSTED_PROXY_NETWORKS):
+    raise RuntimeError("TRUSTED_PROXY_CIDRS must identify specific ingress networks.")
+TRUSTED_PROXY_CLIENT_IP_HEADER = os.environ.get(
+    "TRUSTED_PROXY_CLIENT_IP_HEADER", "x-real-ip"
+).strip().lower()
+if TRUSTED_PROXY_CLIENT_IP_HEADER not in ("x-real-ip", "x-forwarded-for"):
+    raise RuntimeError("TRUSTED_PROXY_CLIENT_IP_HEADER must be x-real-ip or x-forwarded-for.")
 
 # Authenticated users keep a strict per-account limit, while the shared public
 # address gets a much wider abuse ceiling. Mobile carriers, universities,
