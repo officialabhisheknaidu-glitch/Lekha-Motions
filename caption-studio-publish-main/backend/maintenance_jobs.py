@@ -21,6 +21,7 @@ try:
     from .rendering.capacity import GPU_EXPORT_QUEUE_NAME, HEAVY_EXPORT_QUEUE_NAME
     from .gcp_queue_metrics import publish_queue_snapshot, queue_snapshot, render_queue_snapshot
     from . import optional_deps
+    from .creation_receipts import delete_expired_creation_receipts
 except ImportError:  # Direct execution from backend/ remains supported.
     import settings
     import app_state
@@ -31,6 +32,7 @@ except ImportError:  # Direct execution from backend/ remains supported.
     from rendering.capacity import GPU_EXPORT_QUEUE_NAME, HEAVY_EXPORT_QUEUE_NAME
     from gcp_queue_metrics import publish_queue_snapshot, queue_snapshot, render_queue_snapshot
     import optional_deps
+    from creation_receipts import delete_expired_creation_receipts
 
 
 def cleanup_local_media_artifacts(now: float = None) -> Dict[str, int]:
@@ -161,6 +163,14 @@ def _advanced_janitor_once():
         observability._note_firestore_error(e, "janitor:cloud_transcripts")
         metrics["errors"] += 1
 
+    try:
+        metrics["creation_receipts_deleted"] = delete_expired_creation_receipts(firebase_admin_setup.get_db())
+    except Exception as error:
+        observability._json_log("warning", "janitor_error", error=str(error), scope="creation_receipts")
+        observability._note_firestore_error(error, "janitor:creation_receipts")
+        metrics["creation_receipts_deleted"] = 0
+        metrics["errors"] += 1
+
     total_deleted = (
         metrics["uploads_deleted"] + metrics["exports_deleted"]
         + metrics["temp_ass_deleted"] + metrics["cache_deleted"]
@@ -168,6 +178,7 @@ def _advanced_janitor_once():
         + metrics["cloud_exports_deleted"]
         + metrics["cloud_uploads_deleted"]
         + metrics["cloud_transcripts_deleted"]
+        + metrics["creation_receipts_deleted"]
     )
     if total_deleted > 0 or metrics["errors"] > 0:
         observability._json_log(
@@ -180,6 +191,7 @@ def _advanced_janitor_once():
             cloud_exports_deleted=metrics["cloud_exports_deleted"],
             cloud_uploads_deleted=metrics["cloud_uploads_deleted"],
             cloud_transcripts_deleted=metrics["cloud_transcripts_deleted"],
+            creation_receipts_deleted=metrics["creation_receipts_deleted"],
             cloud_delete_failures=metrics["cloud_delete_failures"],
             errors=metrics["errors"],
         )

@@ -24,6 +24,7 @@ from editor_preferences import (
 import main
 from workspace_api import create_workspace_router
 from project_api import create_project_router
+from creation_receipts import delete_expired_creation_receipts
 
 
 class MemoryDatabase:
@@ -103,6 +104,27 @@ class CreationSafetyTests(unittest.TestCase):
         self.assertEqual(again.json(), first.json())
         self.assertEqual(conflict.status_code, 409)
         self.assertEqual(len(list(self.db.collection("workspaces").stream())), 1)
+
+    def test_expired_workspace_receipt_can_be_reused_before_cleanup(self):
+        with patch.object(main.firestore, "transactional", self.db.transactional):
+            first = self.client.post("/api/workspaces", headers=self.headers, json={"name": "First"})
+            receipt = next(self.db.collection("creation_receipts").stream())
+            self.db.data[receipt.reference.path]["expire_at"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+            second = self.client.post("/api/workspaces", headers=self.headers, json={"name": "Second"})
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 201)
+        self.assertNotEqual(first.json()["workspace"]["workspace_id"], second.json()["workspace"]["workspace_id"])
+
+    def test_creation_receipt_cleanup_is_bounded_and_checks_snapshot_version(self):
+        db = Mock()
+        collection = db.collection.return_value
+        snapshot = SimpleNamespace(reference=object(), update_time=datetime.now(timezone.utc))
+        collection.where.return_value.limit.return_value.stream.return_value = [snapshot]
+        self.assertEqual(delete_expired_creation_receipts(db), 1)
+        collection.where.return_value.limit.assert_called_once_with(100)
+        db.write_option.assert_called_once_with(last_update_time=snapshot.update_time)
+        db.batch.return_value.delete.assert_called_once_with(snapshot.reference, option=db.write_option.return_value)
+        db.batch.return_value.commit.assert_called_once()
 
     def test_concurrent_project_duplicate_replays_and_does_not_recreate_a_deleted_copy(self):
         source = {"project_id": "test-project", "draft": {"projectName": "Example", "fileId": "test-file", "captions": []}}

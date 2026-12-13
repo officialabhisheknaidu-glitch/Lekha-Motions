@@ -93,12 +93,6 @@
       "indexes": []
     },
     {
-      "collectionGroup": "creation_receipts",
-      "fieldPath": "expire_at",
-      "ttl": true,
-      "indexes": []
-    },
-    {
       "collectionGroup": "export_batches",
       "fieldPath": "expire_at",
       "ttl": true,
