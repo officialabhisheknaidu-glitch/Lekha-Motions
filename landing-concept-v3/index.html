@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      name="description"
+      content="Generate multilingual AI captions for short videos, edit individual words and export styled video or subtitles with Lekha Captions. Try the local caption playground."
+    />
+    <title>Lekha Captions — AI video captions for creators</title>
+    <link rel="icon" href="assets/lekha-icon.svg" />
+
+    
+    <link rel="stylesheet" href="styles/page.css" />
+    <script defer src="scripts/plans.js"></script>
+    <script defer src="scripts/page.js"></script>
+  </head>
+  <body id="top">
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14" /></symbol>
+      <symbol id="next" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8" /></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M6 4 20 12 6 20Z" fill="currentColor" /></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="5" /></symbol>
+      <symbol id="world" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+        <path d="M2 12h20" />
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" /></symbol>
+      <symbol id="menuIcon" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" /></symbol>
+      <symbol id="wave" viewBox="0 0 30 24">
+        <path stroke-width="2.7" d="M2 11v2m5-6v10m5-14v18m5-14v10m5-12v14m5-9v4" />
+      </symbol>
+    </svg>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#top"
+          ><img width="44" height="44" src="assets/lekha-icon.svg" alt="" />Lekha Captions</a
+        >
+        <nav id="navigation" aria-label="Main">
+          <a href="#playground">Playground</a><a href="#workflow">How it works</a
+          ><a href="#languages">Languages</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>
+        </nav>
+        <a class="btn small dark" href="https://lekhacaptions.com/Dashboard?entry=editor"
+          >Open editor <svg aria-hidden="true" class="icon"><use href="#out" /></svg
+        ></a>
+        <button id="menu" aria-controls="navigation" aria-expanded="false" aria-label="Navigation">
+          <svg aria-hidden="true" class="icon"><use href="#menuIcon" /></svg>
+        </button>
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero" aria-labelledby="heading">
+        <h1 id="heading">
+          Make every
+          <span
+            >word
+            <em
+              >pop.<i></i><i></i><i></i><i></i
+              ><svg aria-hidden="true" viewBox="0 0 54 58">
+                <path
+                  d="m4 3 46 22-20 4-6 22z"
+                  fill="#121212"
+                  stroke="white"
+                  stroke-width="3.5"
+                  stroke-linejoin="round"
+                /></svg></em
+          ></span>
+        </h1>
+        <p>
+          Create animated AI captions in your language. <br />Style every word for Reels, Shorts and
+          more.
+        </p>
+        <div class="actions">
+          <a class="btn gold" href="https://lekhacaptions.com/Dashboard?entry=editor"
+            >Start for free <svg aria-hidden="true" class="icon"><use href="#out" /></svg></a
+          ><button class="btn border" data-film="0">
+            <svg aria-hidden="true" class="icon"><use href="#play" /></svg> Watch demo
+          </button>
+        </div>
+        <div class="reels" aria-label="Animated caption examples" role="group">
+          <div class="reel studio" style="--distance:0;--offset:0">
+            <img src="assets/studio.webp" alt="Podcast host speaking into a microphone" width="576" height="800" fetchpriority="high">
+          </div>
+        </div>
+        <div class="rail">
+          <button class="round prev" aria-label="Previous example">
+            <svg aria-hidden="true" class="icon"><use href="#next" /></svg>
+          </button>
+          <span class="example"
+            ><span id="scene" aria-live="polite"></span><small>Caption sample</small></span
+          >
+          <button class="round next" aria-label="Next example">
+            <svg aria-hidden="true" class="icon"><use href="#next" /></svg>
+          </button>
+        </div>
+      </section>
+      <section id="playground" class="ink pad">
+        <div class="wrap lab">
+          <div class="intro">
+            <div class="label">
+              <svg aria-hidden="true" class="icon"><use href="#wave" /></svg> Caption playground
+            </div>
+            <h2>Give it your <em>style.</em></h2>
+            <p>
+              Try a look on this silent sample. Each word lights up as the clip plays. No sign-in or
+              upload needed.
+            </p>
+          </div>
+          <div class="stage">
+            <div class="phone">
+              <video
+                id="clip"
+                playsinline
+                muted
+                loop
+                preload="none"
+                data-poster="assets/morning.webp"
+                aria-label="Silent morning scene with palms and hills"
+                src="assets/morning.mp4"
+              ></video>
+              <button id="compare" aria-pressed="false">Show original</button>
+              <div id="caption" lang="en"></div>
+              <div class="transport">
+                <button id="playClip" aria-label="Play sample">
+                  <svg aria-hidden="true" class="icon"><use href="#play" /></svg></button
+                ><input
+                  id="seek"
+                  aria-label="Sample position in seconds"
+                  type="range"
+                  min="0"
+                  max="11.07"
+                  value="0"
+                  step="0.01"
+                /><output id="time">0:00</output>
+              </div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="presets" role="group" aria-label="Sample caption styles">
+              <button aria-pressed="true"><b>Pop</b>Impact</button>
+              <button aria-pressed="false">
+                <b><span>Aa</span></b
+                >Box
+              </button>
+              <button aria-pressed="false"><b>Serif</b>Editorial</button>
+              <button aria-pressed="false"><b>ABC</b>Echo</button>
+            </div>
+            <div class="fields">
+              <label>Sample language<select id="language"></select></label>
+              <label
+                >Latin typeface<select id="font">
+                  <option value="Display">Bricolage</option>
+                  <option value="SerifFace">Fraunces</option>
+                  <option value="Body">Inter</option>
+                  <option value="Mono">JetBrains Mono</option>
+                </select></label
+              >
+              <label
+                >Placement<select id="position">
+                  <option value="32">Top</option>
+                  <option value="50">Middle</option>
+                  <option value="67" selected>Bottom</option>
+                </select></label
+              >
+              <label
+                >Motion<select id="motion">
+                  <option value="pop">Pop</option>
+                  <option value="rise">Rise</option>
+                  <option value="still">Still</option>
+                </select></label
+              >
+            </div>
+            <div class="tuning">
+              <label>Size<input type="range" id="size" min="6" max="12" value="10" step=".25" /></label
+              ><label>Text<input type="color" id="color" value="#ffffff" /></label
+              ><label>Highlight<input type="color" id="accent" value="#ffcb39" /></label>
+            </div>
+            <div class="tools">
+              <label><input type="checkbox" id="emphasis" checked /> Highlight words</label
+              ><button id="reset">Reset</button>
+            </div>
+            <a href="https://lekhacaptions.com/Dashboard?entry=editor" class="btn gold"
+              >Create your own <svg aria-hidden="true" class="icon"><use href="#out" /></svg
+            ></a>
+            <small>Illustrative styles and translations. Your changes stay here.</small>
+          </div>
+        </div>
+      </section>
+      <section id="workflow" class="wrap pad">
+        <div class="label">
+          <svg aria-hidden="true" class="icon"><use href="#wave" /></svg> How it works
+        </div>
+        <h2>From clip to <em>final cut.</em></h2>
+        <div id="steps" role="group" aria-label="Explore the workflow"></div>
+        <div class="stepInfo">
+          <p id="stepDescription" aria-live="polite"></p>
+          <button id="showStep" class="btn border">
+            <svg aria-hidden="true" class="icon"><use href="#play" /></svg> Watch this step
+          </button>
+        </div>
+        <div class="movies">
+          <button data-film="0">
+            <img
+              loading="lazy"
+              data-poster="assets/lekha-templates-2026-10.jpg"
+              width="1280"
+              height="720"
+              alt="Template preview in the editor"
+            /><span
+              ><svg aria-hidden="true" class="icon"><use href="#play" /></svg> Caption templates
+              <time>00:20</time></span
+            >
+          </button>
+          <button data-film="1">
+            <img
+              loading="lazy"
+              data-poster="assets/lekha-word-placement-2026-10.jpg"
+              width="1280"
+              height="720"
+              alt="Individually placed caption words in the editor"
+            /><span
+              ><svg aria-hidden="true" class="icon"><use href="#play" /></svg> Word placement
+              <time>00:26</time></span
+            >
+          </button>
+        </div>
+      </section>
+      <section id="languages" class="pad">
+        <div class="wrap">
+          <div class="label">
+            <svg aria-hidden="true" class="icon"><use href="#world" /></svg> Languages
+          </div>
+          <h2>One line, many voices.</h2>
+          <div class="translation"><p id="phrase" aria-live="polite"></p></div>
+          <div class="langs" role="group" aria-label="Translate the sample line"></div>
+          <p class="note">
+            Keep the original speech for transcription or choose a caption output language. Translation
+            creates a separate, editable track. Available languages can differ between the two.
+          </p>
+        </div>
+      </section>
+      <section id="pricing" class="wrap pad">
+        <div class="label">
+          <svg aria-hidden="true" class="icon"><use href="#wave" /></svg> Pricing
+        </div>
+        <h2>How often do you <em>post?</em></h2>
+        <div class="free">
+          <p>
+            <strong>Start free.</strong> Get 3 lifetime transcriptions and 3 video credits. Up to 1080p.
+          </p>
+          <a href="https://lekhacaptions.com/Dashboard?entry=editor"
+            >Try free <svg aria-hidden="true" class="icon"><use href="#out" /></svg
+          ></a>
+        </div>
+        <div class="selectors">
+          <div class="toggle" id="period" role="group" aria-label="Plan duration">
+            <button aria-pressed="false">Monthly</button><button aria-pressed="true">Yearly</button>
+          </div>
+          <div class="toggle" id="currency" role="group" aria-label="Currency">
+            <button aria-pressed="true">INR</button><button aria-pressed="false">USD</button>
+          </div>
+        </div>
+        <div class="plans" aria-live="polite"></div>
+        <details id="comparePlans">
+          <summary>Compare all plans</summary>
+          <table>
+            <caption class="sr">
+              Free and paid plan limits
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Plan</th>
+                <th scope="col">Free</th>
+                <th scope="col">Starter</th>
+                <th scope="col">Creator</th>
+                <th scope="col">Pro</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p>
+            Translation is advertised with Creator and Pro. Check availability in the editor for other
+            tiers. AI usage limits apply separately.
+          </p>
+        </details>
+        <p class="terms">
+          One-time payment for <span id="days">365</span> days. No auto-renewal. Unused credits expire at
+          the end of the plan. Each completed video export uses one credit. Videos can be up to 3
+          minutes.
+          <span id="savingNote">Savings compare the yearly price with 12 monthly purchases.</span> Final
+          currency, taxes and availability are confirmed at checkout.
+        </p>
+        <p class="terms">Plan links open the live Lekha editor. Choose a plan there after signing in.</p>
+      </section>
+      <section id="faq" class="wrap pad">
+        <div>
+          <div class="label">
+            <svg aria-hidden="true" class="icon"><use href="#wave" /></svg> FAQ
+          </div>
+          <h2>Good to <em>know.</em></h2>
+        </div>
+        <div class="questions">
+          <details>
+            <summary>What can I upload?</summary>
+            <p>
+              Use MP4, MOV, WebM, MKV or AVI video up to three minutes long. MP4 with H.264 is a good
+              starting point. Uploads happen in the live app after sign-in.
+            </p>
+          </details>
+          <details>
+            <summary>Can I fix a word or change its timing?</summary>
+            <p>
+              Yes. Correct the transcript and adjust caption timing. You can also change the size, color
+              or position of an individual word, or apply a template across the video.
+            </p>
+          </details>
+          <details>
+            <summary>Can I keep the original when I translate?</summary>
+            <p>
+              Yes. Lekha adds a translated track alongside the original. Check the language choices in
+              the editor before starting. Translation tools are included with Creator and Pro.
+            </p>
+          </details>
+          <details>
+            <summary>Can I download subtitles separately?</summary>
+            <p>
+              Yes. Choose SRT, WebVTT or plain text in the export panel. For a video with the styling
+              built in, choose video export instead.
+            </p>
+          </details>
+          <details>
+            <summary>When do I use a credit?</summary>
+            <p>
+              Each successful video export costs one credit. Transcription has separate limits. Free
+              accounts get three transcriptions in total, with no daily refill. Paid credits expire with
+              the plan.
+            </p>
+          </details>
+          <details>
+            <summary>What happens to my video?</summary>
+            <p>
+              This preview uses bundled samples only. In the app, service providers may process media for
+              transcription, translation, storage and rendering. See the
+              <a href="https://lekhacaptions.com/privacy/">privacy policy</a> for details.
+            </p>
+          </details>
+        </div>
+      </section>
+      <section class="closing ink pad">
+        <div class="label">
+          <svg aria-hidden="true" class="icon"><use href="#wave" /></svg> Lekha Captions
+        </div>
+        <h2>Your turn to <em>pop.</em></h2>
+        <a class="btn gold" href="https://lekhacaptions.com/Dashboard?entry=editor"
+          >Start for free <svg aria-hidden="true" class="icon"><use href="#out" /></svg
+        ></a>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a href="#top" class="brand"
+        ><img width="44" height="44" src="assets/lekha-icon.svg" alt="" />Lekha Captions</a
+      >
+      <div>
+        <a href="https://lekhacaptions.com/help/">Help</a
+        ><a href="https://lekhacaptions.com/status/">Status</a
+        ><a href="https://lekhacaptions.com/terms/">Terms</a
+        ><a href="https://lekhacaptions.com/privacy/">Privacy</a
+        ><a href="https://lekhacaptions.com/refund/">Refunds</a>
+      </div>
+      <small>Design preview · Links marked ↗ open the live Lekha site.</small>
+    </footer>
+    <dialog id="cinema" aria-labelledby="filmTitle">
+      <div class="filmBar">
+        <h2 id="filmTitle">Editor demo</h2>
+        <button aria-label="Close video">
+          <svg aria-hidden="true" class="icon"><use href="#close" /></svg>
+        </button>
+      </div>
+      <video controls playsinline preload="none" aria-describedby="description"></video>
+      <p id="description"></p>
+    </dialog>
+    <dialog id="leave" aria-labelledby="leaveTitle">
+      <h2 id="leaveTitle">Open Lekha Captions?</h2>
+      <p>
+        You’re leaving the local preview. The live site will open in a new tab. Your sample edits stay
+        here.
+      </p>
+      <div class="actions">
+        <button class="btn border">Stay here</button
+        ><a class="btn dark" target="_blank" rel="noopener noreferrer"
+          >Continue <svg aria-hidden="true" class="icon"><use href="#out" /></svg
+        ></a>
+      </div>
+    </dialog>
+  </body>
+</html>

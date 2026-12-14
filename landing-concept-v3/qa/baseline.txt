@@ -1,0 +1,243 @@
+## main...origin/main [behind 5]
+ M .claude/launch.json
+ M .github/workflows/synthetic-monitor.yml
+ M .gitignore
+ M caption-studio-publish-main/.dockerignore
+ M caption-studio-publish-main/.env.example
+ M caption-studio-publish-main/.gitignore
+ M caption-studio-publish-main/CLAUDE.md
+ M caption-studio-publish-main/DEVELOPMENT_LOG.md
+ M caption-studio-publish-main/backend/account_api.py
+ M caption-studio-publish-main/backend/admin_api.py
+ M caption-studio-publish-main/backend/analytics_api.py
+ M caption-studio-publish-main/backend/api_models.py
+ M caption-studio-publish-main/backend/app_state.py
+ M caption-studio-publish-main/backend/billing.py
+ M caption-studio-publish-main/backend/cost_reconciliation.py
+ M caption-studio-publish-main/backend/export_jobs.py
+ M caption-studio-publish-main/backend/firebase_admin_setup.py
+ M caption-studio-publish-main/backend/firestore_backup.py
+ M caption-studio-publish-main/backend/language_api.py
+ M caption-studio-publish-main/backend/main.py
+ M caption-studio-publish-main/backend/media_api.py
+ M caption-studio-publish-main/backend/notifications.py
+ M caption-studio-publish-main/backend/observability.py
+ M caption-studio-publish-main/backend/payments_api.py
+ M caption-studio-publish-main/backend/public_api.py
+ M caption-studio-publish-main/backend/request_guards.py
+ M caption-studio-publish-main/backend/request_security.py
+ M caption-studio-publish-main/backend/settings.py
+ M caption-studio-publish-main/backend/system_api.py
+ M caption-studio-publish-main/backend/tests/test_api_contracts.py
+ M caption-studio-publish-main/backend/tests/test_export_reliability.py
+ M caption-studio-publish-main/backend/tests/test_firestore_backup.py
+ M caption-studio-publish-main/backend/tests/test_public_api_rate_limit.py
+ M caption-studio-publish-main/backend/tests/test_transactional_email.py
+ M caption-studio-publish-main/backend/transactional_email.py
+ M caption-studio-publish-main/backend/transcription_jobs.py
+ M caption-studio-publish-main/backend/workspace_api.py
+ M caption-studio-publish-main/docs/CAPTION_PHRASING_2026-10-28.md
+ M caption-studio-publish-main/docs/COMPLIANCE_CHECKLIST.md
+ M caption-studio-publish-main/docs/DATA_PROCESSING_INVENTORY.md
+ M caption-studio-publish-main/docs/INCIDENT_RESPONSE.md
+ M caption-studio-publish-main/docs/NETLIFY_DEPLOYMENT.md
+ M caption-studio-publish-main/docs/SUPPORT_TICKET_LOG.csv
+ M caption-studio-publish-main/docs/SUPPORT_TICKET_WORKFLOW.md
+ M caption-studio-publish-main/e2e/public-launch.spec.js
+ M caption-studio-publish-main/eslint.config.js
+ M caption-studio-publish-main/firebase.json
+ M caption-studio-publish-main/firestore.indexes.json
+ M caption-studio-publish-main/landing-next/app/acceptable-use/page.js
+ M caption-studio-publish-main/landing-next/app/globals.css
+ M caption-studio-publish-main/landing-next/app/page.js
+ M caption-studio-publish-main/landing-next/app/pricing/page.js
+ M caption-studio-publish-main/landing-next/app/privacy/page.js
+ M caption-studio-publish-main/landing-next/app/terms/page.js
+ M caption-studio-publish-main/landing-next/package-lock.json
+ M caption-studio-publish-main/marketing/README.md
+ M caption-studio-publish-main/netlify.toml
+ M caption-studio-publish-main/package-lock.json
+ M caption-studio-publish-main/package.json
+ M caption-studio-publish-main/public/robots.txt
+ M caption-studio-publish-main/public/sitemap.xml
+ M caption-studio-publish-main/scripts/analyze_export_observations.py
+ M caption-studio-publish-main/scripts/audit-repository-privacy.mjs
+ M caption-studio-publish-main/scripts/check-editor-journey.mjs
+ M caption-studio-publish-main/scripts/check-export-delivery.mjs
+ M caption-studio-publish-main/scripts/check-google-auth-redirect.mjs
+ M caption-studio-publish-main/scripts/check-performance-budget.mjs
+ M caption-studio-publish-main/scripts/check-privacy-audit-cache.mjs
+ M caption-studio-publish-main/scripts/check-release-readiness.mjs
+ M caption-studio-publish-main/scripts/check-studio-templates.mjs
+ M caption-studio-publish-main/scripts/check-synthetic-health.mjs
+ M caption-studio-publish-main/scripts/check-upload-journey.mjs
+ M caption-studio-publish-main/scripts/dev-full.mjs
+ M caption-studio-publish-main/scripts/prerender.mjs
+ M caption-studio-publish-main/scripts/render_template_page_runtime.mjs
+ M caption-studio-publish-main/src/App.jsx
+ M caption-studio-publish-main/src/Layout.jsx
+ M caption-studio-publish-main/src/components/CookieConsentBanner.jsx
+ M caption-studio-publish-main/src/components/dashboard/CaptionEditor.jsx
+ M caption-studio-publish-main/src/components/dashboard/CaptionStudioLogo.jsx
+ M caption-studio-publish-main/src/components/dashboard/DashboardHeader.jsx
+ M caption-studio-publish-main/src/components/dashboard/ExportPanel.jsx
+ M caption-studio-publish-main/src/components/dashboard/FeedbackButton.jsx
+ M caption-studio-publish-main/src/components/dashboard/MobileDashboardDock.jsx
+ M caption-studio-publish-main/src/components/dashboard/PricingModal.jsx
+ M caption-studio-publish-main/src/components/dashboard/__tests__/EditorGuideAndFeedback.test.jsx
+ M caption-studio-publish-main/src/components/dashboard/__tests__/UploadFeedback.test.jsx
+ M caption-studio-publish-main/src/components/dashboard/__tests__/templateKeywordRows.test.js
+ M caption-studio-publish-main/src/components/dashboard/emotionalTemplateUtils.js
+ M caption-studio-publish-main/src/components/dashboard/exportDelivery.js
+ M caption-studio-publish-main/src/components/dashboard/videoPlayerTemplateRendering.jsx
+ M caption-studio-publish-main/src/components/landing/Footer.jsx
+ M caption-studio-publish-main/src/components/landing/PricingSection.jsx
+ M caption-studio-publish-main/src/components/landing/TemplateShowcase.jsx
+ M caption-studio-publish-main/src/components/landing2/FinalCtaKaraoke.jsx
+ M caption-studio-publish-main/src/components/landing2/HeroCinematic.jsx
+ M caption-studio-publish-main/src/components/landing2/LanguageOrbit.jsx
+ M caption-studio-publish-main/src/components/landing2/UseCaseReel.jsx
+ M caption-studio-publish-main/src/components/support/SupportPageShell.jsx
+ M caption-studio-publish-main/src/context/AuthContext.jsx
+ M caption-studio-publish-main/src/context/__tests__/AuthContext.test.jsx
+ M caption-studio-publish-main/src/hooks/__tests__/useCloudProjects.test.jsx
+ M caption-studio-publish-main/src/hooks/useCloudProjects.js
+ M caption-studio-publish-main/src/hooks/useDraftPersistence.js
+ M caption-studio-publish-main/src/index.css
+ M caption-studio-publish-main/src/lib/PageNotFound.jsx
+ M caption-studio-publish-main/src/lib/__tests__/analyticsConsent.test.js
+ M caption-studio-publish-main/src/lib/__tests__/googleAds.test.js
+ M caption-studio-publish-main/src/lib/__tests__/templateApplication.test.js
+ M caption-studio-publish-main/src/lib/analytics.js
+ M caption-studio-publish-main/src/lib/analyticsConsent.js
+ M caption-studio-publish-main/src/lib/apiClient.js
+ M caption-studio-publish-main/src/lib/firebase.js
+ M caption-studio-publish-main/src/lib/googleAds.js
+ M caption-studio-publish-main/src/lib/publicRoutes.js
+ M caption-studio-publish-main/src/lib/resilientProcess.js
+ M caption-studio-publish-main/src/lib/resilientUpload.js
+ M caption-studio-publish-main/src/lib/templateApplication.js
+ M caption-studio-publish-main/src/lib/webVitals.js
+ M caption-studio-publish-main/src/pages.config.js
+ M caption-studio-publish-main/src/pages/AcceptableUsePolicy.jsx
+ M caption-studio-publish-main/src/pages/AdminOps.jsx
+ M caption-studio-publish-main/src/pages/Changelog.jsx
+ M caption-studio-publish-main/src/pages/Dashboard.jsx
+ M caption-studio-publish-main/src/pages/Faq.jsx
+ M caption-studio-publish-main/src/pages/HelpAndSupport.jsx
+ M caption-studio-publish-main/src/pages/Login.jsx
+ M caption-studio-publish-main/src/pages/PrivacyPolicy.jsx
+ M caption-studio-publish-main/src/pages/RefundPolicy.jsx
+ M caption-studio-publish-main/src/pages/Status.jsx
+ M caption-studio-publish-main/src/pages/TermsAndConditions.jsx
+ M caption-studio-publish-main/src/pages/UserAccount.jsx
+ M caption-studio-publish-main/vite.config.js
+?? caption-studio-publish-main/FONT-LICENSES.txt
+?? caption-studio-publish-main/backend/export_stream.py
+?? caption-studio-publish-main/backend/pagination.py
+?? caption-studio-publish-main/backend/tests/test_export_stream.py
+?? caption-studio-publish-main/backend/tests/test_prelaunch_security.py
+?? caption-studio-publish-main/backend/tests/test_privacy_controls.py
+?? caption-studio-publish-main/backend/tests/test_public_api_app_check.py
+?? caption-studio-publish-main/backend/tests/test_resource_boundaries.py
+?? caption-studio-publish-main/backend/tests/test_saas_operations.py
+?? caption-studio-publish-main/deno.lock
+?? caption-studio-publish-main/docs/EXPORT_DOWNLOAD_RECOVERY_2026-10-29.md
+?? caption-studio-publish-main/docs/LAUNCH_FOLLOW_UP.md
+?? caption-studio-publish-main/docs/LAUNCH_HARDENING_2026-11-10.md
+?? caption-studio-publish-main/docs/LOCAL_EDITOR_SETUP_2026-10-29.md
+?? caption-studio-publish-main/docs/PRIVACY_OPERATIONS.md
+?? caption-studio-publish-main/docs/PROCESSOR_REVIEW.md
+?? caption-studio-publish-main/docs/SAAS_RELEASE_REVIEW.md
+?? caption-studio-publish-main/docs/SESSION_PUBLICATION_2026-11-03.md
+?? caption-studio-publish-main/landing-next/public/landing/lekha-templates-2026-10.jpg
+?? caption-studio-publish-main/landing-next/public/landing/lekha-templates-2026-10.mp4
+?? caption-studio-publish-main/landing-next/public/landing/lekha-word-placement-2026-10.jpg
+?? caption-studio-publish-main/landing-next/public/landing/lekha-word-placement-2026-10.mp4
+?? caption-studio-publish-main/marketing/launch-film-v7/.gitignore
+?? caption-studio-publish-main/marketing/launch-film-v7/PRE-PRODUCTION.md
+?? caption-studio-publish-main/marketing/launch-film-v7/audio/cues-v7.json
+?? caption-studio-publish-main/marketing/launch-film-v7/audio/score.py
+?? caption-studio-publish-main/marketing/launch-film-v7/film/.gitignore
+?? caption-studio-publish-main/marketing/launch-film-v7/film/.prettierrc
+?? caption-studio-publish-main/marketing/launch-film-v7/film/README.md
+?? caption-studio-publish-main/marketing/launch-film-v7/film/eslint.config.mjs
+?? caption-studio-publish-main/marketing/launch-film-v7/film/package-lock.json
+?? caption-studio-publish-main/marketing/launch-film-v7/film/package.json
+?? caption-studio-publish-main/marketing/launch-film-v7/film/public/brand/lekha-wordmark-dark.svg
+?? caption-studio-publish-main/marketing/launch-film-v7/film/public/fonts/BricolageGrotesque96pt-ExtraBold.ttf
+?? caption-studio-publish-main/marketing/launch-film-v7/film/public/fonts/Fraunces144pt-SemiBoldItalic.ttf
+?? caption-studio-publish-main/marketing/launch-film-v7/film/public/fonts/JetBrainsMono-Bold.ttf
+?? caption-studio-publish-main/marketing/launch-film-v7/film/remotion.config.ts
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/LaunchFilm.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/Root.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/components/Chrome.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/components/FootageSlot.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/components/TakeCursor.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/components/VoCaption.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/footage-logs/L1.json
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/footage-logs/L2.json
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/footage-logs/L3.json
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/footage.ts
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/index.ts
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/scenes/S01Hook.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/scenes/S02Problem.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/scenes/S09Payoff.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/scenes/S10Reveal.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/scenes/StageScenes.tsx
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/theme.ts
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/timeline.ts
+?? caption-studio-publish-main/marketing/launch-film-v7/film/src/wordmark-data.ts
+?? caption-studio-publish-main/marketing/launch-film-v7/film/tsconfig.json
+?? caption-studio-publish-main/marketing/launch-film-v7/recorder/explore.mjs
+?? caption-studio-publish-main/marketing/launch-film-v7/recorder/explore2.mjs
+?? caption-studio-publish-main/marketing/launch-film-v7/recorder/record.mjs
+?? caption-studio-publish-main/marketing/launch-film-v7/recorder/session.mjs
+?? caption-studio-publish-main/marketing/launch-video-v2/assets/ui/editor-undone.png
+?? caption-studio-publish-main/marketing/launch-video-v2/assets/ui/editor.png
+?? caption-studio-publish-main/marketing/launch-video-v2/assets/ui/geometry.json
+?? caption-studio-publish-main/marketing/launch-video-v2/assets/ui/panel-font.png
+?? caption-studio-publish-main/marketing/launch-video-v2/assets/ui/panel-grad-green.png
+?? caption-studio-publish-main/marketing/launch-video-v2/assets/ui/panel-grad.png
+?? caption-studio-publish-main/marketing/launch-video-v2/assets/ui/panel-style.png
+?? caption-studio-publish-main/marketing/launch-video-v2/capture-current-ui.mjs
+?? caption-studio-publish-main/marketing/launch-video-v2/launch-v2d.html
+?? caption-studio-publish-main/marketing/launch-video-v2/launch-v2e.html
+?? caption-studio-publish-main/marketing/launch-video-v2/launch-v2f.html
+?? caption-studio-publish-main/marketing/launch-video-v2/soundtrack-v2d.py
+?? caption-studio-publish-main/marketing/launch-video-v2/soundtrack-v2e.py
+?? caption-studio-publish-main/marketing/launch-video-v2/soundtrack-v2f.py
+?? caption-studio-publish-main/public/.well-known/security.txt
+?? caption-studio-publish-main/public/lucide-license.txt
+?? caption-studio-publish-main/scripts/check-export-alternate-download.mjs
+?? caption-studio-publish-main/scripts/check-public-seo.mjs
+?? caption-studio-publish-main/scripts/render-public.jsx
+?? caption-studio-publish-main/scripts/test-synthetic-health.mjs
+?? caption-studio-publish-main/src/components/OperationsReview.jsx
+?? caption-studio-publish-main/src/components/PrivacyNominees.jsx
+?? caption-studio-publish-main/src/components/ShareLekha.jsx
+?? caption-studio-publish-main/src/components/__tests__/privacyControls.test.jsx
+?? caption-studio-publish-main/src/components/__tests__/saasOperations.test.jsx
+?? caption-studio-publish-main/src/components/support/BusinessDetails.jsx
+?? caption-studio-publish-main/src/components/support/RequestReceipt.jsx
+?? caption-studio-publish-main/src/hooks/__tests__/useDocumentOperations.test.jsx
+?? caption-studio-publish-main/src/hooks/useDocumentOperations.js
+?? caption-studio-publish-main/src/lib/__tests__/apiClientSession.test.js
+?? caption-studio-publish-main/src/lib/__tests__/firebaseAnalytics.test.js
+?? caption-studio-publish-main/src/lib/__tests__/pageVisibility.test.js
+?? caption-studio-publish-main/src/lib/__tests__/processCancellation.test.js
+?? caption-studio-publish-main/src/lib/__tests__/safeReturnPath.test.js
+?? caption-studio-publish-main/src/lib/__tests__/seo.test.js
+?? caption-studio-publish-main/src/lib/__tests__/signupConversion.test.js
+?? caption-studio-publish-main/src/lib/__tests__/webVitals.test.js
+?? caption-studio-publish-main/src/lib/business.js
+?? caption-studio-publish-main/src/lib/faqContent.js
+?? caption-studio-publish-main/src/lib/pageVisibility.js
+?? caption-studio-publish-main/src/lib/projectId.js
+?? caption-studio-publish-main/src/lib/safeReturnPath.js
+?? caption-studio-publish-main/src/lib/seo.js
+?? caption-studio-publish-main/src/pages/About.jsx
+?? caption-studio-publish-main/src/pages/Contact.jsx
+?? caption-studio-publish-main/src/pages/Pricing.jsx
+?? caption-studio-publish-main/src/styles/layout.css
+cf9d36a9ed00b8e2fc363393de9bae8d3112b621
