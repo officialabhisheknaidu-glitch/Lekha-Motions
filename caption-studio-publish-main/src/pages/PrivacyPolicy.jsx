@@ -51,12 +51,17 @@ export default function PrivacyPolicy() {
             </section>
           ))}
         </div>
-        <div className="mt-8 flex flex-wrap gap-4 text-sm text-[#F5A623] underline">
-          <Link to="/UserAccount#nominees">Manage nominees</Link>
-          <Link to="/helpandsupport?privacy=nominee">Act as a nominee</Link>
-          <Link to="/helpandsupport?privacy=grievance">Raise a privacy complaint</Link>
-          <Link to="/helpandsupport?privacy=child">Report child data</Link>
-        </div>
+        <section id="privacy-requests" className="mt-8 scroll-mt-6" aria-labelledby="privacy-requests-title">
+          <h2 id="privacy-requests-title" className="mb-2 text-lg font-semibold">Make a privacy request</h2>
+          <p className="text-sm leading-relaxed text-gray-400">Use an email where we can reach you. If your request concerns an account, include the email you used to sign in. We verify identity before sharing or changing records. If the DPDP complaint process applies, you can contact the Data Protection Board of India after using our grievance process.</p>
+          <div className="mt-4 flex flex-wrap gap-4 text-sm text-[#F5A623] underline">
+            <Link to="/helpandsupport?privacy=rights">Request access, correction, deletion or withdrawal</Link>
+            <Link to="/UserAccount#nominees">Manage nominees</Link>
+            <Link to="/helpandsupport?privacy=nominee">Act as a nominee</Link>
+            <Link to="/helpandsupport?privacy=grievance">Raise a privacy complaint</Link>
+            <Link to="/helpandsupport?privacy=child">Report child data</Link>
+          </div>
+        </section>
         <div className="mt-10 border-t border-white/20 pt-6">
           <GrievanceContact />
         </div>

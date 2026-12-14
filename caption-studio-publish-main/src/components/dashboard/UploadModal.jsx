@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Dialog,
   DialogContent,
@@ -404,6 +404,10 @@ export default function UploadModal({
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 20 }}
             >
+              <p id="upload-privacy-notice" className="mb-3 text-xs leading-5 text-gray-300">
+                Selecting a video starts the upload. We process its audio with OpenAI or Sarvam to create captions and keep the source temporarily. Only upload videos you have permission to use. Leave out identifiable children.
+                {' '}<Link to="/privacypolicy" target="_blank" rel="noopener noreferrer" className="text-[#F5A623] underline">Media privacy and retention</Link>
+              </p>
               <div
                 className={`relative border-2 border-dashed rounded-xl p-5 sm:p-8 text-center transition-all ${dragActive
                   ? 'border-[#F5A623] bg-[#F5A623]/10'
@@ -416,6 +420,8 @@ export default function UploadModal({
               >
                 <input
                   type="file"
+                  aria-label="Choose a video"
+                  aria-describedby="upload-privacy-notice"
                   accept={SUPPORTED_VIDEO_ACCEPT}
                   onChange={handleFileSelect}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"

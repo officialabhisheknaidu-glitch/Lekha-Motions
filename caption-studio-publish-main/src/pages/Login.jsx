@@ -176,9 +176,14 @@ export default function Login() {
                         Lekha Captions is for adults only. You can still <a href="/HelpAndSupport?privacy=child" className="underline">request removal of your data</a>.
                     </p>}
                 </fieldset>
-                <p className="mb-3 text-xs leading-5 text-gray-300">
-                    We use your Google profile to manage your account and record your age declaration, without collecting your birth date. We process uploads to create captions and exports. Do not upload identifiable children.
-                </p>
+                <section aria-label="Sign-in privacy notice" className="mb-4 space-y-2 text-xs leading-5 text-gray-300">
+                    <p>Google shares your name, email, profile photo and account identifier so we can sign you in and manage your account. We record your 18+ declaration and policy choices without collecting your date of birth.</p>
+                    <p>
+                        Optional measurement can be turned off in Cookie settings. To ask for a copy, correction or deletion of your data, or to withdraw permission,
+                        {' '}<a href="/helpandsupport?privacy=rights" className="text-[#F5A623] underline">send a privacy request</a>.
+                        The <a href="/privacypolicy#privacy-requests" className="text-[#F5A623] underline">privacy request page</a> explains how to raise a complaint.
+                    </p>
+                </section>
                 <label className="mb-5 flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-gray-300">
                     <input
                         type="checkbox"
