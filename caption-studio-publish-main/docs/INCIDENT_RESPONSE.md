@@ -50,4 +50,10 @@ Apply this workflow to suspected loss of availability, integrity or confidential
 
 **Detailed Board filing** — Include the updated initial description, sequence and circumstances, reasons and supporting findings, measures taken or proposed to reduce risk, findings about who caused the breach if known, recurrence prevention and a report on affected-person notices including channels, times, delivery counts, failures and retries. Separate confirmed facts from open questions.
 
-For the next drill, simulate a provider disclosure at 16:00 UTC on a Friday. Expect two immediate notification tracks and a detailed filing due Monday at 16:00 UTC absent an approved extension. Use fictional data and send nothing externally.
+## CERT-In reporting and logs
+
+The incident lead and privacy/security owner assess the CERT-In reporting track at intake. For a covered operator and an incident listed in Annexure I, record when it was noticed or brought to the operator's attention. The reporting deadline is six hours from that time. File known facts through the current CERT-In reporting channel and supplement the report as more facts become available. Track its deadline and filing receipt separately from any Data Protection Board report. [CERT-In Directions](https://www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf), [CERT-In FAQs](https://www.cert-in.org.in/PDF/FAQs_on_CyberSecurityDirections_May2022.pdf#page=15).
+
+Verify the designated CERT-In point of contact, clock synchronization and retrieval of the applicable ICT logs before the release. The Directions specify 180 days of rolling retention and storage within Indian jurisdiction for covered logs. Map each relevant service, log category, effective retention period and storage location. Record gaps for the privacy/security owner, including logs held by infrastructure providers.
+
+For the next drill, simulate a provider disclosure at 16:00 UTC on a Friday and mark it as both a reportable cyber incident and a Rule 7 breach. Expect immediate user and Board notices, CERT-In reporting by Friday at 22:00 UTC, and a detailed Board filing by Monday at 16:00 UTC absent an approved extension. Use fictional data and send nothing externally.
