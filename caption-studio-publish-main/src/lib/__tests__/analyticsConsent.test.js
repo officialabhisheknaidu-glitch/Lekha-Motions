@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getAnalyticsConsent, onAnalyticsConsentChange, reopenAnalyticsConsent, setAnalyticsConsent } from '@/lib/analyticsConsent'
+import { getAnalyticsConsent, MEASUREMENT_SETTINGS_EVENT, onAnalyticsConsentChange, reopenAnalyticsConsent, setAnalyticsConsent } from '@/lib/analyticsConsent'
 
 describe('analytics consent', () => {
   afterEach(() => {
@@ -32,10 +32,25 @@ describe('analytics consent', () => {
     expect(document.cookie).toContain('keep=1')
   })
 
-  it('cookie settings clears the choice so the banner asks again', () => {
-    setAnalyticsConsent('denied')
+  it('opens settings without changing the saved preference', () => {
+    const listener = vi.fn()
+    window.addEventListener(MEASUREMENT_SETTINGS_EVENT, listener, { once: true })
+    setAnalyticsConsent('granted')
     reopenAnalyticsConsent()
-    expect(getAnalyticsConsent()).toBe('')
+    expect(listener).toHaveBeenCalledOnce()
+    expect(getAnalyticsConsent()).toBe('granted')
+  })
+
+  it('responds to withdrawal from other tabs and unsubscribes on cleanup', () => {
+    const listener = vi.fn()
+    const stop = onAnalyticsConsentChange(listener)
+    const key = 'lekha.analytics-consent.adult.v3'
+    localStorage.setItem(key, 'denied')
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'denied' }))
+    expect(listener).toHaveBeenCalledWith('denied')
+    stop()
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 
   it('ignores unknown values', () => {

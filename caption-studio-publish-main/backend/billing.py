@@ -515,6 +515,7 @@ def _grant_payment_transactionally(
             "credits_added": credits_to_add,
             "billing_cycle_end": cycle_end,
             "type": "subscription",
+            "previous_plan": bool(latest_order or user_data.get("billing_cycle_start")),
         }
 
     return _grant(db.transaction())
@@ -573,6 +574,10 @@ def _apply_successful_payment(
         order_id, amount_minor, currency, source, org_id, topup_reservation_id, order_created_at,
     )
     if not result.get("duplicate"):
+        if result.get("type") == "topup":
+            observability._track_event("topup_purchase", {})
+        elif result.get("previous_plan"):
+            observability._track_event("repeat_plan_purchase", {})
         observability._track_event("payment_success", {
             "plan_id": plan_id,
             "currency": (currency or "INR").upper(),

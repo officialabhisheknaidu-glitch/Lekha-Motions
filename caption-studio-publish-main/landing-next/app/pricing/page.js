@@ -75,7 +75,7 @@ export default function PricingPage() {
           <div className="pricing-grid">
             {plans.map((plan) => (
               <article className={`price-card${plan.popular ? ' popular' : ''}`} key={plan.name}>
-                {plan.popular && <span className="popular-label">MOST POPULAR</span>}
+                {plan.popular && <span className="popular-label">FEATURED</span>}
                 <p className="price-kicker">{plan.name}</p>
                 <h2>{plan.price}<small>/year</small></h2>
                 <p className="usd-price">or {plan.inr}/year where local currency billing is available · {plan.savings}</p>

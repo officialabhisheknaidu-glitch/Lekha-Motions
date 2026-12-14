@@ -14,6 +14,8 @@
 //   SYNTHETIC_TIMEOUT_MS      per-request timeout      (default 10000)
 //   SYNTHETIC_MAX_LATENCY_MS  latency budget per probe (default 3000)
 //   SYNTHETIC_EXPECTED_RELEASE exact APP_RELEASE expected from the deployment
+//   SYNTHETIC_SITE_URL         public homepage and release metadata (no credentials)
+//   SYNTHETIC_MAIL_DOMAIN      check incoming MX routing through both resolvers
 //   SYNTHETIC_DNS_HOSTS       comma-separated public hostnames checked through
 //                             Google and Cloudflare validating resolvers
 //   SYNTHETIC_REQUIRE_AUTH     fail when authenticated journey secrets are absent
@@ -38,6 +40,8 @@ const configuredDnsHosts = String(args.get('dns-hosts') || process.env.SYNTHETIC
 const requireAuthJourney = /^(1|true|yes)$/i.test(String(process.env.SYNTHETIC_REQUIRE_AUTH || ''))
 const firebaseApiKey = String(process.env.SYNTHETIC_FIREBASE_API_KEY || '').trim()
 const firebaseRefreshToken = String(process.env.SYNTHETIC_FIREBASE_REFRESH_TOKEN || '').trim()
+const publicSite = (process.env.SYNTHETIC_SITE_URL || '').replace(/\/+$/, '')
+const mailDomain = (process.env.SYNTHETIC_MAIL_DOMAIN || '').trim()
 
 function isPublicHostname(hostname) {
   return hostname
@@ -152,30 +156,33 @@ const dnsResolvers = [
   },
 ]
 
-async function probeDns(host, resolver) {
+async function probeDns(host, resolver, type = 'A') {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   const startedAt = Date.now()
   try {
-    const response = await fetch(resolver.url(host), {
+    const url = resolver.url(host).replace(/type=A$/, 'type=' + type)
+    const response = await fetch(url, {
       headers: { connection: 'close', ...resolver.headers },
       signal: controller.signal,
     })
     const body = await response.json().catch(() => null)
     const answers = Array.isArray(body?.Answer) ? body.Answer : []
-    const hasAddressChain = answers.some((answer) => answer?.type === 1 || answer?.type === 5)
+    const hasAddressChain = type === 'MX'
+      ? answers.some(answer => answer?.type === 15 && /^\d+\s+[a-z0-9-]+(?:\.[a-z0-9-]+)+\.?$/i.test(String(answer.data).trim()))
+      : answers.some((answer) => answer?.type === 1 || answer?.type === 5)
     return {
       ok: response.ok && body?.Status === 0 && hasAddressChain,
       status: response.status,
       latencyMs: Date.now() - startedAt,
       body,
-      url: resolver.url(host),
+      url,
       error: body?.Status === 2
         ? `validating resolver returned SERVFAIL${body?.Comment ? `: ${JSON.stringify(body.Comment)}` : ''}`
         : body?.Status !== 0
           ? `DNS response status ${body?.Status ?? 'missing'}`
           : !hasAddressChain
-            ? 'DNS response has no A or CNAME answer'
+            ? type === 'MX' ? 'No incoming mail server for the support domain' : 'DNS response has no A or CNAME answer'
             : '',
     }
   } catch (error) {
@@ -226,6 +233,23 @@ for (const host of dnsHosts) {
   })
 }
 
+if (mailDomain) {
+  const mail = await Promise.all(dnsResolvers.map(resolver => probeDns(mailDomain, resolver, 'MX')))
+  mail.forEach((result, i) => record(`mail ${dnsResolvers[i].name} ${mailDomain}`, result))
+}
+
+// Never pass API credentials to the website or its assets.
+async function siteProbe(path, format) {
+  const start = Date.now()
+  try {
+    const response = await fetch(publicSite + path, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' })
+    const body = format === 'json' ? await response.json() : await response.text()
+    return { ok: response.status === 200, status: response.status, latencyMs: Date.now() - start, body }
+  } catch {
+    return { ok: false, status: 0, latencyMs: Date.now() - start, error: 'Site unavailable or response unreadable' }
+  }
+}
+
 // 1. Liveness — the process is up and serving.
 record('liveness  /api/health', await probe('/api/health'), (body) => (
   body && body.success === true ? '' : 'response missing success:true'
@@ -238,13 +262,24 @@ record('readiness /api/health/readiness', readiness, (body) => (
 ))
 
 // 3. Version contract — catches a bad deploy serving an unexpected API version.
-record('version   /api/version', await probe('/api/version'), (body) => (
+const apiVersion = await probe('/api/version')
+record('version   /api/version', apiVersion, (body) => (
   !body || typeof body.version !== 'string' || !body.version
     ? 'response missing version string'
     : expectedRelease && body.release !== expectedRelease
       ? `deployment release mismatch (expected ${expectedRelease}, received ${body.release || 'none'})`
       : ''
 ))
+
+if (publicSite) {
+  const [homepage, release] = await Promise.all([siteProbe('/'), siteProbe('/release.json', 'json')])
+  record('website   homepage', homepage, html =>
+    /<title[^>]*>[^<]*Lekha Captions/i.test(html) && /<script\b[^>]*\bsrc=["'][^"']+\.js/i.test(html)
+      ? '' : 'Missing homepage title or application script')
+  record('website   release match', release, metadata =>
+    ['release', 'release_version', 'built_at'].every(key => metadata?.[key] && metadata[key] === apiVersion.body?.[key])
+      ? '' : 'Website and API release metadata are missing or different')
+}
 
 // 4. Customer-facing service controls — exercises a non-health API route and
 // catches a deployment that is reachable but cannot serve the app's status

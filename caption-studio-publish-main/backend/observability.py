@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
+from dateutil.relativedelta import relativedelta
 from fastapi import Request
 from typing import Any, Dict, List, Optional
 
@@ -139,7 +140,9 @@ def _urlopen_https_only(req, timeout: int = 5):
 
 
 def _retention_deadline(days: int) -> datetime:
-    return datetime.now(timezone.utc) + timedelta(days=max(1, int(days)))
+    now = datetime.now(timezone.utc)
+    # Audit and support records run to the calendar anniversary, including leap years.
+    return now + (relativedelta(years=1) if days == 365 else timedelta(days=max(1, int(days))))
 
 
 def _enqueue_telemetry(collection_name: str, payload: Dict[str, Any], retention_days: int):
@@ -369,7 +372,8 @@ def _read_daily_analytics_counters(day_key: str) -> Dict[str, int]:
         try:
             redis_counters = app_state._redis_client.hgetall(f"analytics:daily:{day_key}") or {}
             if redis_counters:
-                counters = {key: int(value) for key, value in redis_counters.items()}
+                counters = {key.decode() if isinstance(key, bytes) else key: int(value)
+                            for key, value in redis_counters.items()}
         except Exception:
             pass
     return counters

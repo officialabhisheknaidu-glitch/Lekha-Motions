@@ -22,12 +22,14 @@ export default function CaptionStudioLogo({ size = 'default', showText = true, f
     <span className={`inline-flex items-center ${styles.gap}`}>
       <img
         src={appIcon}
+        width={32} height={32}
         alt="Lekha Captions"
         draggable="false"
         className={`${iconClass} ${styles.icon} shrink-0 rounded-[22%] ring-1 ring-white/10`}
       />
       <img
         src={wordmarkOnDark}
+        width={114} height={36}
         alt="Lekha Captions"
         draggable="false"
         className={`${wordmarkClass} ${styles.wordmark} w-auto shrink-0`}

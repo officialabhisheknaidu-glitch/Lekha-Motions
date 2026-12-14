@@ -18,11 +18,13 @@ try:
     from . import app_state
     from . import firebase_admin_setup
     from . import observability
+    from .public_api import is_api_key_read_request
 except ImportError:  # Direct execution from backend/ remains supported.
     import settings
     import app_state
     import firebase_admin_setup
     import observability
+    from public_api import is_api_key_read_request
 
 
 def _apply_security_headers(response: Response) -> Response:
@@ -41,6 +43,8 @@ def _app_check_required(request: Request) -> bool:
     if not settings.FIREBASE_APP_CHECK_ENFORCED or request.method.upper() == "OPTIONS":
         return False
     path = request.url.path
+    if is_api_key_read_request(request.method, path):
+        return False
     return path not in settings._APP_CHECK_EXEMPT_PATHS and not any(
         path.startswith(prefix) for prefix in settings._APP_CHECK_EXEMPT_PREFIXES
     )
@@ -106,6 +110,39 @@ def _assert_account_not_deleting(uid: str):
         raise HTTPException(status_code=409, detail="Account deletion is in progress or complete.")
 
 
+POLICY_VERSION = "2026-12-11"
+
+
+def has_adult_declaration(profile):
+    return (profile.get("adult_confirmed") is True
+            and profile.get("accepted_terms_version") == POLICY_VERSION
+            and profile.get("accepted_privacy_version") == POLICY_VERSION)
+
+
+def require_adult_declaration(profile):
+    if not has_adult_declaration(profile):
+        raise HTTPException(403, detail={
+            "code": "adult_confirmation_required",
+            "message": "Please sign in again to confirm you are 18 or older and review the updated policies.",
+        })
+
+
+def assert_adult_account(uid):
+    # Server-owned profile fields only. Leave account export, erasure, support
+    # and payment reconciliation available without accepting new terms.
+    if not settings._IS_PRODUCTION:
+        return
+    if not uid:
+        raise HTTPException(401, "Authentication required")
+    try:
+        snapshot = firebase_admin_setup.get_db().collection("users").document(uid).get(
+            field_paths=["adult_confirmed", "accepted_terms_version", "accepted_privacy_version"]
+        )
+    except Exception as error:
+        raise HTTPException(503, "Cannot check account eligibility right now.") from error
+    require_adult_declaration((snapshot.to_dict() or {}) if snapshot.exists else {})
+
+
 def _create_account_if_active(db, user_ref, uid: str, data: Dict[str, Any]):
     if not settings._IS_PRODUCTION:
         return user_ref.create(data)
@@ -130,6 +167,7 @@ def _authenticate_media_request(id_token: str, org_id: str = "") -> Dict[str, An
 
     uid = (decoded_token.get("uid") or "").strip()
     _assert_account_not_deleting(uid)
+    assert_adult_account(uid)
     _assert_tenant_access(uid, decoded_token, org_id)
     return decoded_token
 

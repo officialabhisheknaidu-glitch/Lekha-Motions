@@ -55,6 +55,9 @@ const Home = lazyWithRefresh(() => import('./pages/Home'), 'Home')
 const HomeV2 = lazyWithRefresh(() => import('./pages/HomeV2'), 'HomeV2')
 const Login = lazyWithRefresh(() => import('./pages/Login'), 'Login')
 const UserAccount = lazyWithRefresh(() => import('./pages/UserAccount'), 'UserAccount')
+const About = lazyWithRefresh(() => import('./pages/About'), 'About')
+const Contact = lazyWithRefresh(() => import('./pages/Contact'), 'Contact')
+const Pricing = lazyWithRefresh(() => import('./pages/Pricing'), 'Pricing')
 const Faq = lazyWithRefresh(() => import('./pages/Faq'), 'Faq')
 const TermsAndConditions = lazyWithRefresh(() => import('./pages/TermsAndConditions'), 'TermsAndConditions')
 const PrivacyPolicy = lazyWithRefresh(() => import('./pages/PrivacyPolicy'), 'PrivacyPolicy')
@@ -71,6 +74,7 @@ export const PAGES = {
     "HomeV2": HomeV2,
     "login": Login,
     "UserAccount": UserAccount,
+    About, Contact, Pricing,
     "Faq": Faq,
     "TermsAndConditions": TermsAndConditions,
     "PrivacyPolicy": PrivacyPolicy,

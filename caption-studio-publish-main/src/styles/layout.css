@@ -1,0 +1,51 @@
+:root {
+  --brand-primary: #0A0A0A;
+  --brand-accent: #F5A623;
+  --brand-accent-light: #FFE566;
+  --brand-accent-dark: #D4891A;
+  --brand-warm: #F5A623;
+  --brand-bg: #0A0A0A;
+  --brand-dark: #0A0A0A;
+  --brand-surface: #1A0F00;
+  --brand-cta: #F5A623;
+  --brand-cta-light: #FFE566;
+  --brand-cta-text: #000000;
+  --brand-text: #1A1A2E;
+  --brand-text-secondary: #6C7A89;
+  --brand-error: #E74C3C;
+  --brand-neutral: #6C7A89;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+}
+
+body {
+  background-color: #0a0a0a;
+  margin: 0;
+  padding: 0;
+}
+
+/* Custom scrollbar for the whole app */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+/* Slider track color override */
+[data-orientation="horizontal"][role="slider"] {
+  background: rgba(255, 255, 255, 0.1);
+}

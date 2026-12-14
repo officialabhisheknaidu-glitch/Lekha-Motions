@@ -41,11 +41,14 @@ export async function boundedExportRequest(operation, { signal, timeoutMs = 1500
 }
 
 export async function monitorExportStatus({ request, onStatus, onReconnect, sleep, signal,
-  timeoutMs = EXPORT_MONITOR_WINDOW_MS, now = Date.now, pollDelay = () => 1500 }) {
+  timeoutMs = EXPORT_MONITOR_WINDOW_MS, now = Date.now, pollDelay = () => 1500,
+  beforeRequest = async () => {} }) {
   const startedAt = now()
   let consecutiveNotFound = 0
   while (now() - startedAt < timeoutMs) {
+    await beforeRequest(signal)
     if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError')
+    if (now() - startedAt >= timeoutMs) break
     let payload
     try {
       payload = await boundedExportRequest(request, {
@@ -79,6 +82,15 @@ export async function monitorExportStatus({ request, onStatus, onReconnect, slee
     await sleep(pollDelay(status, now() - startedAt), signal)
   }
   throw monitoringPausedError()
+}
+
+export function alternateExportDownloadUrl(url, baseURI) {
+  const parsed = new URL(url, baseURI)
+  if (!['https:', 'http:'].includes(parsed.protocol) || !/^\/api\/media\/export\/[^/]+$/.test(parsed.pathname)) {
+    throw new Error('Alternate download is unavailable for this export. Try Download again.')
+  }
+  parsed.searchParams.set('delivery', 'alternate')
+  return parsed.href
 }
 
 export function startExportDownload(url, filename, { document: doc = document, signal } = {}) {

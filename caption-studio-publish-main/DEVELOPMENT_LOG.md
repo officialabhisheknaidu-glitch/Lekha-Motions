@@ -14,7 +14,16 @@ This is the **Work Diary** for the Lekha Captions project.
 
 ## Current TODO
 
+- [ ] **Deployment on hold** until the owner confirms billing is resolved and approves release. Review [owner details and live launch checks](docs/LAUNCH_FOLLOW_UP.md) first.
+
 > Keep this section always up-to-date. It is the first thing read at session start.
+
+**Next release · 11 December 2026** — [Privacy changes and original audit](#release-2026-12-11) · [Local SEO fixes and release checks](#seo-release-2026-12-11)
+
+- [ ] Integrate the locally tested 18+ sign-in, nominee management, privacy requests, consent and retention changes with current main. Coordinate the frontend and API release. Review existing Firestore records before enabling expiry.
+- [x] Implement and test public HTML, unique metadata, structured data and real 404 responses locally for all 13 current sitemap routes.
+- [ ] Include the SEO files in the next reviewed Vite/Netlify release. Verify the draft, then record production HTTP checks, Google and Bing ownership, sitemap acceptance and consented GA4 event receipt.
+- [ ] Record the deployed revision and live acceptance evidence after release. Check vendor coverage, the privacy inbox, actual expiry and the search dashboards separately.
 
 **Commercial SaaS gap list (owner asked 2026-10-27 to fix all of it; branch `claude/monitoring-consent-20261027`, local, unpushed)**
 
@@ -1501,3 +1510,110 @@ locally and excluded from this push.
 - The owner confirmed that the corrected in-app draft worked while Chrome kept reopening an older local draft. Recovery UI hid the account draft whenever a browser recovery copy existed. It now offers both; the account action downloads the complete browser backup before restoring the account copy through the existing authenticated source-URL recovery path. Local recovery stays available, no draft is replaced automatically, and a backup creation error prevents switching.
 - Added unit regressions for ordered backup-before-restore and blocked switching on backup failure, plus a real-editor regression that downloads and reads the stale browser draft (including word styles), opens the account copy and verifies no cloud revision write. This is a frontend recovery change; provider routing, timing algorithms and payment/security settings are unchanged. Other active editor/overlay changes in the shared checkout are excluded by using an isolated managed worktree.
 - Separately located the owner's original seven-caption styled account project and prepared a private recovery copy. It retains the original template/global/per-caption settings and surviving word positions, removes only the three explicitly identified opening background tokens, and maps all thirty spoken words onto the existing source-clock timings. Reviewed spelling equivalents preserve authored 10 and Hindi punctuation. User captions/media and recovery JSON stay private. The guarded account save created a separate recovered project at revision 1; the original revision 11 and the three-caption project remain unchanged. Local checks pass: 253 frontend tests, the real editor journey including downloaded-backup verification, 363 release contracts, export/editing contracts, lint, typecheck and guarded build. Initial browser checks caught a Windows text-encoding issue, which was fixed; the stable rerun passed. Hosted gates and live publication/restoration remain pending this candidate.
+
+
+## 2026-11-03 — Publish pending Claude and Codex source
+
+The owner explicitly requested pushing and deploying all pending session changes. PR #91 enlarged the two active landing-page videos, reduced their surrounding chrome, and preserved colored template emphasis across preview/export. Its merged release `726769c4eb2e` passed hosted gates and fresh frontend/API/private-worker deployment verification.
+
+The follow-up consolidation collects pending alternate-download recovery, checkout-aware local startup, legacy landing assets/layout, conversion tests, launch-video authoring sources, and a missing Claude caption-phrasing note. Current main already contains the older number/unit behavior, quota fixes, and later editor fixes. Private media, keys, operational evidence, and old backup refs stay local. See `docs/SESSION_PUBLICATION_2026-11-03.md` for scope. Original shared worktrees remain intact.
+
+The editor journey now dismisses stacked download/conflict notifications before exercising pointer input on the text-position slider. The original position and caption-isolation assertions remain unchanged. This addresses an overlapping-notification test obstruction, rather than weakening the editor assertion.
+
+
+## 2026-11-14 — Workspace recovery and local security checklist
+
+- The owner requested bringing recent C: project work into the active E: workspace, followed by the supplied pre-launch checklist. Verified all 19,623 Downloads files by SHA-256 before cleanup, preserved the old Git data separately, and recovered 27 pending hardening source/test/document files. Existing dirty E: work and differing incoming authoring/test versions were retained with private recovery receipts. The remaining old Downloads directory is empty but held open by Windows; no unrelated process was stopped. Active project-location and launch references now use E:.
+- Retained the account/document/session guards and bounded backup recovery. Added production schema/docs disabling, fail-closed missing shared rate state, paginated owned management lists, shared key/workspace/invite creation limits, cryptographically random local project IDs, URL-parser return-path validation, explicit text-AI timeout/retry/output bounds and background status-poll suspension with cancellation cleanup. No dependency versions changed.
+- Strengthened the account-switch browser regression: B cannot inherit A content, and a delayed translation cannot modify the current captions/tracks, including after A returns to its own legitimate recovery copy. Added same-timestamp project-identity, paging/cursor/account, creation-budget, documentation/rate-state, AI and hidden-monitor regressions.
+- Final local verification passed: 644 backend tests and 157 subtests; 366 frontend tests; lint/type checks; complete synthetic editor and upload browser journeys; 363 release source checks; real Chromium sanitizer; dependency advisory gates; and a staging-labeled build/performance budget. Bandit reports zero Medium/High issues. The 93 built text assets contain no supported secret-pattern findings and no source maps. Initial browser failure receipts and the passing final results are preserved privately; environment/assertion corrections are recorded in the audit.
+- This is uncommitted local work, not a production rollout. No hosted workflow, live payment/refund, customer-data deletion, new cloud resource, spending-limit change, external message or public-history rewrite was performed. Existing public-history and external release/operations/policy checks remain recorded in the private, Git-ignored AUDIT.md and local evidence.
+
+<a id="release-2026-12-11"></a>
+## 2026-12-11 — Privacy changes and live SEO review
+
+**Release status** — The owner chose to log this work for the next release. The privacy implementation is local. The initial SEO audit was read-only. The [later local fixes](#seo-release-2026-12-11) are queued for the next release. No push, deployment, Firestore policy application or external submission took place. The live privacy bundle still showed version 2026-09-06. Local policies use 2026-12-11.
+
+### Privacy changes ready for integration
+
+- The owner chose an adults-only service. Sign-in asks for an 18+ declaration before Google authentication and records the current policy versions without a birth date. The API checks the declaration on bootstrap and protects core production operations. Existing users must sign in again to accept. Automatic anonymous review sign-in was removed. This is self-declaration, not independent proof of age. The revised policies prohibit submitting identifiable child data and provide a removal route.
+- Optional first-party analytics, Google Analytics and Ads require fresh adult opt-in. Refusal or withdrawal clears pending optional analytics. Redirect consent is scoped to the tab and valid for 15 minutes.
+- Account holders can add, replace and revoke up to five adult nominees at `POST /api/account-nominees`. The profile export includes current nominations. Deleting the account removes them. Nominees receive no login access. Support verifies identity and authority after death or incapacity.
+- Help & Support accepts privacy complaints, nominee claims and child data removal requests without sign-in. Tickets carry a 48-hour acknowledgement deadline and a 30-calendar-day response deadline. Staff own follow-up. The breach procedure covers immediate notices to affected people and the Board and the detailed Board update within 72 hours when applicable.
+- Calendar-year expiry for audit and support records. Added Firestore TTL declarations for `support_requests`, `transcription_jobs` and `export_usage` to match their expiry fields. Source and export media lifetimes are unchanged. The account deletion marker remains without automatic expiry to guard against replay. Confirm which processing and traffic records require one-year preservation before rollout.
+
+**Files for the release reviewer**
+
+- UI and consent — `src/pages/{Login,UserAccount,HelpAndSupport,PrivacyPolicy,TermsAndConditions,AcceptableUsePolicy}.jsx`, `src/context/AuthContext.jsx`, `src/components/{PrivacyNominees,CookieConsentBanner}.jsx`, `src/lib/{analytics,analyticsConsent,googleAds}.js`. The corresponding legal pages under `landing-next/app/` were aligned. The live apex uses the Vite app.
+- Backend — `backend/{account_api,request_security,public_api,main,language_api,payments_api,system_api,observability}.py` and `firestore.indexes.json`. Review individual changes in files shared with earlier sessions.
+- Tests — `backend/tests/{test_privacy_controls,test_api_contracts}.py`, `src/components/__tests__/privacyControls.test.jsx`, `src/context/__tests__/AuthContext.test.jsx` and `scripts/check-google-auth-redirect.mjs`. Include the new untracked component, tests and documents when integrating.
+- Operations — [privacy workflow](docs/PRIVACY_OPERATIONS.md), [breach notices](docs/INCIDENT_RESPONSE.md), [processor review](docs/PROCESSOR_REVIEW.md), [data inventory](docs/DATA_PROCESSING_INVENTORY.md) and [checklist](docs/COMPLIANCE_CHECKLIST.md).
+
+**Local verification** — 651 backend tests plus 157 subtests and 374 frontend tests passed. The Vite production build, targeted ESLint, Google auth redirect and cross-network recovery checks passed. The build warned about chunks over 500 kB. Verified compiled privacy text and matching notices. No signed-in production acceptance or live expiry test was run.
+
+### Next release checklist
+
+1. At review time the shared checkout was at `cf9d36a9`, five commits behind its tracked `origin/main`, with unrelated edits. Recheck upstream and integrate the intended changes in isolation. Preserve the November work and unrelated edits. Rerun the release checks on the integrated revision.
+2. Confirm processor acceptance and transfer settings using the [vendor register](docs/PROCESSOR_REVIEW.md). Public terms and searches of connected mail and Drive did not establish production account coverage. Verify a monitored privacy queue, escalation coverage and the breach drill. No contracts were accepted.
+3. Check affected documents, overdue expiries, legal holds, backup restoration and retention scope before applying TTL. Record the active policies and sample real expirations after approval. Do not rely on the configuration file alone.
+4. Coordinate the API and [Netlify frontend](docs/NETLIFY_DEPLOYMENT.md) so older sessions can reaccept the same versions. Verify returning and new users, both Google sign-in paths, under-18 refusal, cookie withdrawal, nominee changes, privacy tickets and alerts, account export, deletion and media cleanup using dedicated test accounts. Record the release SHA, URLs, dates and evidence before marking live.
+
+### Original live SEO audit · 44 checks
+
+Reference — [launch-seo checklist](https://github.com/iamjeeth/launch-seo-skill/blob/main/SKILL.md). Checked the [live site](https://lekhacaptions.com/), raw HTTP responses and rendered mobile Chrome pages. Form submissions, media playback and third-party tracking requests were blocked in the browser audit. No integrations were installed.
+
+| Checks | Evidence and next action |
+| --- | --- |
+| 1, 5, 8, W2, W6, T1, T2, T4, T8 | Search Console and Bing ownership, sitemap acceptance, Analytics linking, indexed URLs, query positions and crawl stats remain unverified. Public searches returned no site results, which cannot establish zero indexed pages. Check private dashboards. |
+| 2, W3, T3 | GA4 configuration and cookie controls are present. Live event receipt is unverified. No Clarity tag was found. Treat session recording as optional and review privacy before considering it. |
+| 3, 4, 5 | [Robots](https://lekhacaptions.com/robots.txt) allows public crawling and references the [sitemap](https://lekhacaptions.com/sitemap.xml). All 10 URLs returned 200 without a noindex meta tag or X-Robots-Tag. |
+| 6, F1 | The four HTTP/HTTPS and www/non-www home variants converge on the HTTPS apex. HTTP www uses two 301s. Shorten that path where the host allows. |
+| 7, W1, W5, F2 | **Priority 1.** All 10 initial responses had an empty app body and the same homepage title, description, canonical and social URL. JavaScript corrects the canonical on the nine secondary pages. The share image returned 200. Serve useful HTML and unique metadata per route. `index.html` and `src/App.jsx` are the current sources. `scripts/prerender.mjs` covers only five routes and is absent from `build:guarded`. Verify the lowercase routes in raw HTML after deployment. |
+| W7 | **Priority 2.** A nonexistent path returned HTTP 200 with a rendered 404 screen. Replace the blanket `netlify.toml` fallback with real HTTP 404 handling for unknown paths. Preserve valid editor, account and sign-in deep links. |
+| W4, F4, F5 | No JSON-LD or labeled breadcrumb navigation found. Consider accurate application/organization markup and useful navigation. FAQ markup is optional. |
+| W8 | The support form rejected an empty form in Chrome. Successful delivery and receipt were not tested. |
+| F3, F6, F7 | All 10 rendered routes had one H1. The homepage linked to the other nine. All inspected image elements had alt attributes. This does not establish descriptive quality or coverage outside the sitemap. |
+| T5, F8, F9, F10 | JPEG posters remain, and the social image is 1360 × 728 at 101,853 bytes. The template demos reserve an aspect ratio. One restricted browser run saw first byte at 0.65 s and load at 1.78 s. This does not establish real mobile load speed or Core Web Vitals. Check field LCP, INP and CLS before claiming a pass. |
+| T6, F11, F12 | Competitors such as [AICAPTION](https://aicaption.in/reels-subtitle-generator) target Hindi and Hinglish subtitles for Reels. Consider useful pages for supported workflows after fixing rendering. No common placeholder strings found in sampled pages. Review the dated changelog. No article section requiring author bios was identified. |
+| 9, W9, T9, T10, F13, F14 | No confirmed Product Hunt, G2 or Capterra listing found in public search. Backlink coverage, AI citations and Google Alerts remain unverified. No public listing or alert was created. |
+| 10, W10, T7 | The checklist author's Scorebadge tool is optional. No badge was found and no third-party audit was requested. |
+
+**SEO acceptance** — Re-fetch every sitemap URL without JavaScript and compare unique titles, descriptions, self-canonicals, social tags and meaningful content. Recheck rendered links and headings, true 404 status, redirect paths and Search Console URL inspection. Keep account and editor routes out of the public sitemap.
+
+<a id="seo-release-2026-12-11"></a>
+## 2026-12-11 — Local SEO fixes for the next release
+
+**Local only.** The earlier audit describes the live site before these changes. No push, deployment, search submission or account change took place. The shared checkout has unrelated edits and was five commits behind its tracked branch. Integrate the relevant changes into a reviewed release from current main, including the new files below. Build fresh from that revision.
+
+### Public pages and routing
+
+- Vite generates initial HTML from the React pages for all 13 current sitemap URLs. The shared checkout gained About, Contact and Pricing during verification. Include their page modules, business details, route registrations and updated sitemap together with the SEO files. Each has a visible heading, useful text, a unique title and description, a self-canonical URL and social previews. React updates the head during navigation and removes the initial copy once the route mounts. See `vite.config.js`, `scripts/prerender.mjs`, `scripts/render-public.jsx`, `src/App.jsx` and `src/lib/seo.js`.
+- Added organization, website, web page, application, breadcrumb and FAQ structured data. FAQ answers and markup share `src/lib/faqContent.js`. The FAQ opens without JavaScript. Help offers email when the form cannot run and Status explains its need for JavaScript. Updated support navigation, Privacy, landing links, hero copy, logo dimensions and the dated changelog.
+- Replaced the blanket success response with generated `404.html` and targeted editor, account and admin rewrites in `netlify.toml` and `firebase.json`. Added www redirects. Login, editor, account, admin and the alternate homepage have noindex HTML and stay outside the sitemap. Updated `public/robots.txt` and `src/lib/PageNotFound.jsx`.
+- Deferred landing demo video requests until the cards enter view. Removed superseded light-theme styles in `src/index.css` and limited the full font catalog to the editor. Include `src/Layout.jsx`, `src/styles/layout.css`, `src/pages/Home.jsx` and the landing component edits.
+
+### Local verification
+
+- The production-mode build, `npm run test:seo`, performance budgets, lint, type checks, 376 frontend tests and 367 release checks passed. Vite warned about chunks over 500 KB. All chunks passed the existing project limits. Local results do not measure real-user Core Web Vitals.
+- The new guarded build step checks sitemap parity, raw HTML, metadata, schema, FAQ answers, assets, noindex pages, direct app links and HTTP 404s for a missing page and asset. Include `package.json`, `scripts/check-public-seo.mjs`, `scripts/check-release-readiness.mjs`, `scripts/check-performance-budget.mjs` and `src/lib/__tests__/seo.test.js`. Local verification used isolated build directories and skipped source-map uploads.
+- Mobile Chrome checked all 13 pages and a missing URL with JavaScript on and off, including opening the FAQ. Desktop Chrome also passed on all 13 routes and the missing page. An initial Axe scan flagged the Pricing card during its fade-in. The repeat scan after animations settled found no serious or critical violations. External requests and media were blocked. No Google measurement requests were observed before consent or after rejection in the local smoke test.
+- Corrected the initial Analytics assessment. The Firebase integration was present, but the tested local production build had no explicit measurement ID and skipped GA4. A read-only check of Firebase web configuration confirmed a GA4 ID for the matching project and app. After adult opt-in, `src/lib/firebase.js` now allows production to resolve the ID from Firebase. `VITE_FIREBASE_MEASUREMENT_ID` remains an optional fallback. Development without the variable stays off. A Chrome test with simulated web configuration confirmed GA4 initialization and disabling on withdrawal. Include `src/lib/__tests__/firebaseAnalytics.test.js`. No real events were sent.
+- A separate build with temporary tokens passed the Google and Bing homepage tag checks. The normal build omitted unset tags. No test tokens belong in production.
+
+### Release and account checks still open
+
+1. Follow [Netlify deployment instructions](docs/NETLIFY_DEPLOYMENT.md). If using HTML verification, put the actual public token values in `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION` before building. See `.env.example`. Existing DNS verification can stay in place.
+2. Verify the draft and live host separately. Inspect the raw HTML for each sitemap URL, 301 redirects, an unknown path and missing asset returning 404, editor and account reloads, login callbacks, the country endpoint and support ticket delivery. Record the release SHA, test dates and results.
+3. Confirm ownership and sitemap status in Google Search Console and Bing Webmaster Tools for [the sitemap](https://lekhacaptions.com/sitemap.xml). Inspect sample URLs, indexing and crawl reports. Verify GA4 Realtime after adult opt-in, withdrawal and Search Console linking. Check field LCP, INP and CLS once traffic data is available. Owner dashboards and external marketing activities in the original audit remain unverified.
+
+## 11 December 2026 - Local launch follow-up and owner confirmation
+
+Deployment remains on hold pending billing resolution and owner approval. See [the owner decisions and live checks](docs/LAUNCH_FOLLOW_UP.md) and [the release configuration](docs/NETLIFY_DEPLOYMENT.md). No deployment, search submission or account changes were made.
+
+- The local public contact settings now use the approved seller, address, officer, support and grievance details. The GA4 fallback was verified against the matching Firebase web app and added to ignored production settings. The two Search Console accounts checked showed no Lekha property. Bing account status remains unknown.
+- Public pages share the plan catalog and contact settings. Policy screens clarify deletion exceptions. Complaints and privacy requests have a receipt download. Diagnostic fields are limited by topic. The consent controls handle withdrawal in another tab.
+- The local production build passed SEO, size budgets, lint and type checks. Browser checks covered all 13 public pages at five widths, including phone links. A simulated complaint returned a downloadable copy. Production delivery, payments, analytics events, search ownership and field performance remain open.
+
+## 11 December 2026 - Google and Bing verification and sitemap submission
+
+The owner approved verification-only DNS changes and both submissions. Added one root TXT record for Google and one Bing CNAME in Spaceship. Both authoritative servers returned the expected values and all nine existing records were preserved. Verified both properties and submitted the existing sitemap. Google processed it and discovered 10 pages. Bing accepted it for processing. See [the launch checklist](docs/LAUNCH_FOLLOW_UP.md) for dashboard links and follow-up. No website deployment or billing changes.

@@ -90,6 +90,39 @@ def _billing_value(row, dotted_name, *nested_path):
     return _nested(row, *nested_path)
 
 
+def daily_hosting(path):
+    """One normalized, private daily statement. No credentials or cloud calls."""
+    raw = pathlib.Path(path).read_bytes()
+    details = json.loads(raw.decode("utf-8-sig"))
+    day = dt.date.fromisoformat(details["date"])
+    costs = details["service_cost_usd"]
+    if details.get("currency") != "USD" or not {"railway", "cloudflare_r2"} <= costs.keys():
+        raise ValueError("Supply USD charges for Railway and Cloudflare R2, including explicit zeros")
+    if not costs.keys() <= {"railway", "cloudflare_r2", "netlify", "firebase", "other_infrastructure"}:
+        raise ValueError("Supply AI charges separately using provider invoices")
+    if any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in costs.values()):
+        raise ValueError("Expected nonnegative finite service amounts")
+    return {
+        "source": "railway_r2_daily", "currency": "USD", "row_count": len(costs),
+        "window_start": day.isoformat() + "T00:00:00Z",
+        "window_end": (day + dt.timedelta(days=1)).isoformat() + "T00:00:00Z",
+        "service_cost_usd": costs, "net_cost_usd": round(sum(costs.values()), 6),
+        "source_sha256": hashlib.sha256(raw).hexdigest(),
+    }
+
+
+def daily_jobs(rows, billing):
+    start, end = (_parse_timestamp(billing[k]) for k in ("window_start", "window_end"))
+    for row in rows:
+        if row.get("status") not in ("completed", "failed"):
+            continue
+        stamp = _parse_timestamp(row.get("timestamp") or row.get("ts"))
+        if stamp is None or not row.get("job_id"):
+            raise ValueError("Every terminal job needs a UTC timestamp and job ID")
+        if start <= stamp < end:
+            yield row
+
+
 def summarize_billing(rows, window_start, window_end):
     """Return actual net USD cost from detailed Cloud Billing export rows.
 
@@ -375,6 +408,10 @@ def main():
     parser.add_argument("input", type=pathlib.Path)
     parser.add_argument("--billing-cost-usd", type=float)
     parser.add_argument("--billing-export", type=pathlib.Path)
+    parser.add_argument("--daily-hosting", type=pathlib.Path, help="Daily Railway and R2 USD statement JSON")
+    parser.add_argument("--refunds-inr", type=float)
+    parser.add_argument("--payment-fees-inr", type=float)
+    parser.add_argument("--sales-tax-inr", type=float)
     parser.add_argument(
         "--provider-invoice",
         type=pathlib.Path,
@@ -402,6 +439,16 @@ def main():
         if args.billing_export else None
     )
     provider_billing = [load_provider_invoice(path) for path in args.provider_invoice]
+    observations = load_observations(args.input)
+    if args.daily_hosting:
+        if args.billing_export or args.billing_cost_usd is not None or args.window_start or args.window_end:
+            parser.error("--daily-hosting supplies its own billing source and UTC window")
+        billing = daily_hosting(args.daily_hosting)
+        observations = list(daily_jobs(observations, billing))
+    deductions = {"refunds_inr": args.refunds_inr, "payment_fees_inr": args.payment_fees_inr,
+                  "sales_tax_inr": args.sales_tax_inr}
+    if any(v is not None for v in deductions.values()) and not args.business_evidence:
+        parser.error("Deductions require --business-evidence")
     business_values = (args.marketing_spend_inr, args.gross_revenue_inr, args.activated_accounts)
     if any(value is not None for value in business_values) and not args.business_evidence:
         parser.error("business metrics require --business-evidence")
@@ -410,20 +457,27 @@ def main():
         if any(value is None for value in business_values):
             parser.error("--business-evidence requires marketing spend, gross revenue, and activated accounts")
         business_evidence = {
+            **deductions,
             "marketing_spend_inr": args.marketing_spend_inr,
             "gross_revenue_inr": args.gross_revenue_inr,
             "activated_accounts": args.activated_accounts,
             "source_sha256": hashlib.sha256(args.business_evidence.read_bytes()).hexdigest(),
         }
     report = summarize(
-        load_observations(args.input),
+        observations,
         args.billing_cost_usd,
         billing,
         provider_billing,
         args.usd_to_inr_rate,
         business_evidence,
     )
-    rendered = json.dumps(report, indent=2)
+    if args.daily_hosting:
+        import sys
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+        from backend.cost_reconciliation import CostReconciliationRequest, build_cost_reconciliation
+        validated = CostReconciliationRequest.model_validate(report)
+        report["daily_summary"] = build_cost_reconciliation(billing["window_start"][:10], validated)
+    rendered = json.dumps(report, indent=2, allow_nan=False)
     if args.output:
         args.output.write_text(rendered + "\n", encoding="utf-8")
     print(rendered)

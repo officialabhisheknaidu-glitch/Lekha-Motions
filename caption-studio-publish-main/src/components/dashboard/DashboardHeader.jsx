@@ -193,7 +193,7 @@ export default function DashboardHeader({
           </div>
         )}
 
-        <FeedbackButton email={user?.email || ''} />
+        <FeedbackButton key={user?.uid || user?.email || 'guest'} email={user?.email || ''} />
 
         {hasVideo && (
           <>

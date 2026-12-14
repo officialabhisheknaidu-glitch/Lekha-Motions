@@ -1,16 +1,28 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, BookOpen, FileText, MessageCircle, Zap } from 'lucide-react';
 import SupportPageShell from '@/components/support/SupportPageShell';
 import { apiRequest, getApiErrorMessage } from '@/lib/apiClient';
 
-const supportEmail = import.meta.env.VITE_SUPPORT_EMAIL || 'support@lekhacaptions.com';
+import { grievanceEmail, supportEmail, supportPhone, grievancePhone } from '@/lib/business'
+import RequestReceipt from '@/components/support/RequestReceipt'
+
+const privacyTopics = new Map([
+  ['grievance', 'Privacy grievance'], ['child', 'Child data removal'],
+  ['nominee', 'Nominee request'], ['rights', 'Privacy or video data'], ['delete', 'Account deletion'],
+])
+
+const supportTopics = new Map([
+  ['invoice', 'Payment or credits'],
+  ['complaint', 'Consumer complaint'], ['support', 'Other'], ['refund', 'Refund'],
+  ['content-report', 'Content or copyright report'],
+])
 
 const topics = [
   {
     icon: Zap,
     title: 'Getting Started',
-    desc: 'Upload a video, choose a language, and let Lekha auto-generate your captions in seconds.',
+    desc: 'Upload a video, choose a language, and review the captions Lekha generates.',
     color: '#F5A623',
   },
   {
@@ -77,40 +89,49 @@ const emptyReport = {
 };
 
 export default function HelpAndSupport() {
-  const [report, setReport] = useState(emptyReport);
+  const [query] = useSearchParams()
+  const requestedTopic = privacyTopics.get(query.get('privacy')) || supportTopics.get(query.get('topic'))
+  const [report, setReport] = useState({ ...emptyReport, issueType: requestedTopic || emptyReport.issueType })
+  const [responseDue, setResponseDue] = useState('')
+  const isPrivacy = [...privacyTopics.values()].includes(report.issueType)
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [submittedTicket, setSubmittedTicket] = useState('');
+  const [receipt, setReceipt] = useState(null)
+  const technical = ['Export or rendering', 'Transcription accuracy', 'Upload or file format'].includes(report.issueType)
+  const payment = ['Payment or credits', 'Refund'].includes(report.issueType)
+  const complaint = ['Consumer complaint', 'Content or copyright report'].includes(report.issueType)
+  const alternatePhone = isPrivacy || complaint ? grievancePhone : supportPhone
+  const [confirmed, setConfirmed] = useState(false)
+  const needsConfirmation = !isPrivacy && !complaint
+
+  useEffect(() => {
+    setReport(current => ({ ...current, issueType: requestedTopic || emptyReport.issueType }))
+    setConfirmed(false)
+    setSubmitError('')
+    setResponseDue('')
+    setReceipt(null)
+    if (requestedTopic) document.getElementById('support-form')?.scrollIntoView?.()
+  }, [requestedTopic])
 
   const updateReport = (field) => (event) => {
-    setReport((current) => ({ ...current, [field]: event.target.value }));
+    const value = event.target.value
+    if (field === 'issueType') setConfirmed(false)
+    setReport(current => ({ ...current, [field]: value }))
   };
 
   const prepareSupportEmail = (event) => {
     event.preventDefault();
-    const subject = `[Lekha Support] ${report.issueType}${report.jobId ? ` · ${report.jobId}` : ''}`;
-    const body = [
-      `Account email: ${report.accountEmail}`,
-      `Issue type: ${report.issueType}`,
-      `Job / project ID: ${report.jobId || 'Not available'}`,
-      `Razorpay payment ID: ${report.paymentId || 'Not applicable'}`,
-      `Browser and device: ${report.browserDevice}`,
-      `Video format, duration, and size: ${report.mediaDetails || 'Not applicable'}`,
-      '',
-      'What happened:',
-      report.description,
-      '',
-      'Please attach a screenshot or short screen recording before sending, if available.',
-    ].join('\n');
-
-    window.location.href = `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  };
+    const destination = isPrivacy || complaint ? grievanceEmail : supportEmail
+    window.location.href = 'mailto:' + destination + '?subject=' + encodeURIComponent(report.issueType)
+  }
 
   const submitSupportRequest = async (event) => {
     event.preventDefault();
-    setIsSubmitting(true);
+    if (isSubmitting || (needsConfirmation && !confirmed)) return
+    setIsSubmitting(true)
     setSubmitError('');
-    setSubmittedTicket('');
+    setReceipt(null)
+    setResponseDue('')
 
     try {
       const result = await apiRequest('/api/support-request', {
@@ -118,15 +139,17 @@ export default function HelpAndSupport() {
         body: JSON.stringify({
           account_email: report.accountEmail,
           issue_type: report.issueType,
-          job_id: report.jobId,
-          payment_id: report.paymentId,
-          browser_device: report.browserDevice,
-          media_details: report.mediaDetails,
+          job_id: technical ? report.jobId : '',
+          payment_id: payment ? report.paymentId : '',
+          browser_device: technical ? report.browserDevice : '',
+          media_details: technical ? report.mediaDetails : '',
           description: report.description,
         }),
       });
-      setSubmittedTicket(result.ticket_id);
-      setReport(emptyReport);
+      setReceipt(result)
+      setConfirmed(false)
+      if (result.respond_by) setResponseDue(new Date(result.respond_by).toLocaleDateString())
+      setReport({ ...emptyReport, issueType: report.issueType })
     } catch (error) {
       setSubmitError(getApiErrorMessage(error));
     } finally {
@@ -205,7 +228,7 @@ export default function HelpAndSupport() {
             <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#171713]/70">Report a problem / 03</p>
             <h2 className="mt-3 font-serif text-3xl tracking-[-0.025em] sm:text-4xl">What to send us</h2>
             <p className="mt-4 text-sm leading-6 text-[#171713]/70">
-              The more of this you include, the faster we can fix it.
+              Include only details relevant to your request. Omit personal details about anyone else.
             </p>
           </div>
 
@@ -231,121 +254,177 @@ export default function HelpAndSupport() {
             </p>
           </div>
 
-          <form
-            onSubmit={submitSupportRequest}
-            className="grid gap-5 rounded-[1.5rem] border border-[#171713]/15 bg-[#FBF9F4] p-6 sm:grid-cols-2 sm:p-8"
-          >
-            <label className="grid gap-2 text-sm font-semibold text-[#171713]">
-              Account email
-              <input
-                required
-                type="email"
-                value={report.accountEmail}
-                onChange={updateReport('accountEmail')}
-                autoComplete="email"
-                className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none focus:border-[#171713]"
-              />
-            </label>
-            <label className="grid gap-2 text-sm font-semibold text-[#171713]">
-              Issue type
-              <select
-                value={report.issueType}
-                onChange={updateReport('issueType')}
-                className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none focus:border-[#171713]"
-              >
-                <option>Export or rendering</option>
-                <option>Transcription accuracy</option>
-                <option>Upload or file format</option>
-                <option>Payment or credits</option>
-                <option>Refund</option>
-                <option>Account deletion</option>
-                <option>Privacy or video data</option>
-                <option>Other</option>
-              </select>
-            </label>
-            <label className="grid gap-2 text-sm font-semibold text-[#171713]">
-              Job or project ID
-              <input
-                type="text"
-                value={report.jobId}
-                onChange={updateReport('jobId')}
-                placeholder="Shown in a failed-job message"
-                className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none placeholder:text-[#171713]/60 focus:border-[#171713]"
-              />
-            </label>
-            <label className="grid gap-2 text-sm font-semibold text-[#171713]">
-              Razorpay payment ID
-              <input
-                type="text"
-                value={report.paymentId}
-                onChange={updateReport('paymentId')}
-                placeholder="Only for payment issues"
-                className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none placeholder:text-[#171713]/60 focus:border-[#171713]"
-              />
-            </label>
-            <label className="grid gap-2 text-sm font-semibold text-[#171713]">
-              Browser and device
-              <input
-                required
-                type="text"
-                value={report.browserDevice}
-                onChange={updateReport('browserDevice')}
-                placeholder="Chrome on Android, Safari on iPhone..."
-                className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none placeholder:text-[#171713]/60 focus:border-[#171713]"
-              />
-            </label>
-            <label className="grid gap-2 text-sm font-semibold text-[#171713]">
-              Video details
-              <input
-                type="text"
-                value={report.mediaDetails}
-                onChange={updateReport('mediaDetails')}
-                placeholder="MP4 · 42 seconds · 18 MB"
-                className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none placeholder:text-[#171713]/60 focus:border-[#171713]"
-              />
-            </label>
-            <label className="grid gap-2 text-sm font-semibold text-[#171713] sm:col-span-2">
-              What happened?
-              <textarea
-                required
-                rows={5}
-                value={report.description}
-                onChange={updateReport('description')}
-                placeholder="Tell us what you expected and what happened instead."
-                className="resize-y rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal leading-6 outline-none placeholder:text-[#171713]/60 focus:border-[#171713]"
-              />
-            </label>
-            <div className="sm:col-span-2">
-              {submittedTicket ? (
-                <p className="mb-4 rounded-xl border border-[#27AE60]/30 bg-[#27AE60]/10 px-4 py-3 text-sm text-[#176C3A]">
-                  Request received. Your ticket ID is <strong>{submittedTicket}</strong>.
+          {typeof window === 'undefined' ? (
+            <p id="support-form" className="text-sm leading-6">
+              Enable JavaScript to send a report here, or email{' '}
+              <a className="underline" href={'mailto:' + supportEmail}>{supportEmail}</a>.
+              For privacy requests, email{' '}
+              <a className="underline" href={'mailto:' + grievanceEmail}>{grievanceEmail}</a>.
+            </p>
+          ) : (
+            <form
+              id="support-form"
+              onSubmit={submitSupportRequest}
+              className="grid gap-5 rounded-[1.5rem] border border-[#171713]/15 bg-[#FBF9F4] p-6 sm:grid-cols-2 sm:p-8"
+            >
+              <label className="grid gap-2 text-sm font-semibold text-[#171713]">
+                {isPrivacy || complaint ? 'Your contact email' : 'Account email'}
+                <input
+                  required
+                  type="email"
+                  value={report.accountEmail}
+                  onChange={updateReport('accountEmail')}
+                  autoComplete="email"
+                  className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none focus:border-[#171713]"
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-semibold text-[#171713]">
+                Issue type
+                <select
+                  value={report.issueType}
+                  onChange={updateReport('issueType')}
+                  className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none focus:border-[#171713]"
+                >
+                  <option>Export or rendering</option>
+                  <option>Transcription accuracy</option>
+                  <option>Upload or file format</option>
+                  <option>Payment or credits</option>
+                  <option>Refund</option>
+                  <option>Consumer complaint</option>
+                  <option>Content or copyright report</option>
+                  <option>Account deletion</option>
+                  <option>Privacy or video data</option>
+                  <option>Privacy grievance</option>
+                  <option>Nominee request</option>
+                  <option>Child data removal</option>
+                  <option>Other</option>
+                </select>
+              </label>
+              {isPrivacy ? (
+                <div className="text-sm leading-6 sm:col-span-2">
+                  We acknowledge privacy requests within 48 hours and respond within 30 calendar days.
+                  We verify identity before disclosing or changing data. Do not include passwords, ID documents or media.
+                  {report.issueType === 'Nominee request' && ' Use your nominated email. Identify the account and say whether the holder has died or cannot act. We will arrange secure verification.'}
+                  {' '}You can also email <a className="underline" href={'mailto:' + grievanceEmail}>{grievanceEmail}</a>.
+                </div>
+              ) : complaint ? (
+                <p className="text-sm leading-6 sm:col-span-2">
+                  We acknowledge complaints within 48 hours and aim to resolve them within one month.
+                  You can also email <a className="underline" href={'mailto:' + grievanceEmail}>{grievanceEmail}</a>.
                 </p>
               ) : null}
-              {submitError ? (
-                <p className="mb-4 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-700">
-                  {submitError}
+              {payment && query.get('topic') === 'invoice' && (
+                <p className="sm:col-span-2 text-sm leading-6">
+                  For an invoice request, include the payment reference from your receipt and the purchase date.
+                  Please leave out card details and identity documents.
                 </p>
-              ) : null}
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#151612] px-6 py-3 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
-              >
-                {isSubmitting ? 'Submitting...' : 'Submit support request'}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={prepareSupportEmail}
-                className="ml-3 inline-flex items-center justify-center rounded-full border border-[#171713]/20 px-5 py-3 text-sm font-semibold text-[#171713]"
-              >
-                Open email instead
-              </button>
-              <p className="mt-3 text-xs leading-5 text-[#171713]/70">
-                Never include a password, OTP, full card number, or CVV. Attachments can be sent by email.
-              </p>
-            </div>
-          </form>
+              )}
+              {technical && <>
+              <label className="grid gap-2 text-sm font-semibold text-[#171713]">
+                Job or project ID (optional)
+                <input
+                  maxLength={128}
+                  type="text"
+                  value={report.jobId}
+                  onChange={updateReport('jobId')}
+                  placeholder="Shown in a failed-job message"
+                  className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none placeholder:text-[#171713]/60 focus:border-[#171713]"
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-semibold text-[#171713]">
+                Browser and device (optional)
+                <input
+                  maxLength={300}
+                  type="text"
+                  value={report.browserDevice}
+                  onChange={updateReport('browserDevice')}
+                  placeholder="Chrome on Android, Safari on iPhone..."
+                  className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none placeholder:text-[#171713]/60 focus:border-[#171713]"
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-semibold text-[#171713]">
+                Video details (optional)
+                <input
+                  maxLength={500}
+                  type="text"
+                  value={report.mediaDetails}
+                  onChange={updateReport('mediaDetails')}
+                  placeholder="MP4 · 42 seconds · 18 MB"
+                  className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none placeholder:text-[#171713]/60 focus:border-[#171713]"
+                />
+              </label>
+              </>}
+              {payment && (
+                <label className="grid gap-2 text-sm font-semibold text-[#171713] sm:col-span-2">
+                  Razorpay payment ID (optional)
+                  <input type="text" maxLength={128} value={report.paymentId} onChange={updateReport('paymentId')}
+                    className="rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal outline-none focus:border-[#171713]" />
+                </label>
+              )}
+              <label className="grid gap-2 text-sm font-semibold text-[#171713] sm:col-span-2">
+                {isPrivacy ? 'Describe your request' : 'What happened?'}
+                <textarea
+                  required
+                  minLength={10}
+                  maxLength={5000}
+                  rows={5}
+                  value={report.description}
+                  onChange={updateReport('description')}
+                  placeholder={isPrivacy ? 'Tell us what you need help with.' : 'Tell us what you expected and what happened instead.'}
+                  className="resize-y rounded-xl border border-[#171713]/20 bg-white px-4 py-3 font-normal leading-6 outline-none placeholder:text-[#171713]/60 focus:border-[#171713]"
+                />
+              </label>
+              <div className="sm:col-span-2">
+                <div className="mb-4 text-sm leading-6">
+                  {needsConfirmation ? (
+                    <label className="flex items-start gap-3">
+                      <input type="checkbox" required checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="mt-1" />
+                      <span>I agree to the use of these details to investigate and reply to my request.{' '}
+                        <a className="underline" href="/privacypolicy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+                      </span>
+                    </label>
+                  ) : (
+                    <p>We use these details to handle and respond to your request.{' '}
+                      <a className="underline" href="/privacypolicy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+                    </p>
+                  )}
+                </div>
+                {responseDue && <p role="status" className="mb-2 text-sm">Response due by {responseDue}.</p>}
+                {receipt ? (
+                  <div role="status" className="mb-4 rounded-xl border border-[#27AE60]/30 bg-[#27AE60]/10 px-4 py-3 text-sm text-[#176C3A]">
+                    Request received. Your ticket ID is <strong>{receipt.ticket_id}</strong>.
+                    <RequestReceipt receipt={receipt} />
+                  </div>
+                ) : null}
+                {submitError ? (
+                  <p role="alert" className="mb-4 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-700">
+                    {submitError}{' '}
+                    Your text is still here. Copy it before leaving this page.{' '}
+                    <Link className="underline" to="/contact">Contact customer care</Link>
+                    {alternatePhone && <> or <a className="underline" href={'tel:' + alternatePhone.replace(/[^+0-9]/g, '')}>call {alternatePhone}</a></>}.
+                  </p>
+                ) : null}
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[#151612] px-6 py-3 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {isSubmitting ? 'Submitting...' : 'Submit support request'}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={prepareSupportEmail}
+                  className="ml-3 inline-flex items-center justify-center rounded-full border border-[#171713]/20 px-5 py-3 text-sm font-semibold text-[#171713]"
+                >
+                  Open email instead
+                </button>
+                <p className="mt-3 text-xs leading-5 text-[#171713]/70">
+                  Never include a password, OTP, full card number, or CVV. Attachments can be sent by email.
+                </p>
+              </div>
+            </form>
+          )}
         </section>
 
         <section className="relative mt-20 overflow-hidden rounded-[2rem] bg-[#151612] px-7 py-10 text-white sm:px-12 sm:py-12">
@@ -357,9 +436,8 @@ export default function HelpAndSupport() {
               </div>
               <h2 className="font-serif text-3xl tracking-[-0.025em]">Contact Us</h2>
               <p className="mt-3 text-sm leading-7 text-white/70">
-                Have a question not answered here? Email us and a human will read it. We normally respond within one
-                business day. Complex transcription, rendering, or payment issues may need further investigation, so
-                we promise you a reply — not always a same-day fix.
+                For help by email, include a short description and your ticket reference if you have one.
+                For customer care and grievance details, visit <Link to="/contact" className="underline">Contact us</Link>.
               </p>
               <p className="mt-4 text-sm leading-7 text-white/70">
                 We will never ask you for your password, OTP, full card number, or CVV.

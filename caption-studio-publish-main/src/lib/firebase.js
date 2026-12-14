@@ -39,7 +39,10 @@ try {
     // Firebase sign-out does not end the browser's Google session. Always show
     // Google's account chooser so a returning user can select another email.
     googleProvider.setCustomParameters({ prompt: 'select_account' });
-    if (firebaseConfig.measurementId && typeof window !== 'undefined') {
+    // The Firebase SDK can resolve the property's measurement ID from the
+    // app's web config. Keep development/test traffic opt-in by build config.
+    const useWebConfig = import.meta.env.PROD && firebaseConfig.appId && firebaseConfig.apiKey;
+    if ((firebaseConfig.measurementId || useWebConfig) && typeof window !== 'undefined') {
         // Analytics sets cookies, so it waits for the visitor's consent; a later
         // rejection stops collection for the rest of the page view.
         const applyConsent = (choice) => {

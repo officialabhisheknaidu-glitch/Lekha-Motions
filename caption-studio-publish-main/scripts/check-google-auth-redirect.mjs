@@ -13,7 +13,7 @@ const assertions = [
     message: 'Signup must submit recorded consent to the Google authentication flow.',
   },
   {
-    ok: /window\.localStorage\.setItem\(PENDING_CONSENT_KEY,\s*JSON\.stringify\(consent\)\)/s.test(authSource),
+    ok: /window\.sessionStorage\.setItem\(PENDING_CONSENT_KEY,\s*JSON\.stringify\(consent\)\)/s.test(authSource),
     message: 'Consent must be saved before redirecting to Google.',
   },
   {

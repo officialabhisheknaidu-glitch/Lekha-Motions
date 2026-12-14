@@ -327,6 +327,7 @@ assertIncludes("upload scan-state transitions live in a service", uploadSecurity
 
 const publicClaims = [
   readText("src/pages/Faq.jsx"),
+  readText("src/lib/faqContent.js"),
   readText("index.html"),
   readText("src/components/landing2/HeroCinematic.jsx"),
   readText("src/components/landing2/landingContent.js"),
@@ -555,7 +556,12 @@ for (const [label, control] of [
   )
 }
 assertIncludes("new account bootstrap is rate limited", backendMain, "_signup_rate")
-assertIncludes("Firebase Hosting serves the Vite SPA fallback", firebaseHosting, '"destination": "/index.html"')
+assertIncludes("Firebase Hosting preserves the editor route", firebaseHosting, '"destination": "/dashboard.html"')
+assertExcludes("Firebase Hosting leaves unknown URLs for 404.html", firebaseHosting, '"destination": "/index.html"')
+const netlifyHosting = readText("netlify.toml")
+assertIncludes("Netlify preserves the editor route", netlifyHosting, 'to = "/dashboard.html"')
+assertExcludes("Netlify leaves unknown URLs for 404.html", netlifyHosting, 'to = "/index.html"')
+assertIncludes("guarded builds verify public search HTML", scripts["build:guarded"], "npm run test:seo")
 assertIncludes("HTML references the app manifest", htmlDocument, 'href="/manifest.json"')
 assertIncludes("HTML references an existing social preview", htmlDocument, "/landing/template-showcase-1.jpg")
 

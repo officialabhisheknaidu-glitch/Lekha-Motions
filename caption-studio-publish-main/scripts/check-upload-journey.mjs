@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import puppeteer from 'puppeteer'
+import { execFileSync } from 'node:child_process'
 
 // Real Dashboard and upload window with isolated auth and API doubles: the
 // upload starts on file pick, the storage link is never downloaded for
@@ -22,7 +23,8 @@ const server = await createServer({
     { find: '@', replacement: resolve('src') },
   ] },
   define: { 'import.meta.env.VITE_API_BASE_URL': '""', 'import.meta.env.VITE_LOCAL_API_RETRY_MS': '"0"' },
-  server: { host: '127.0.0.1', port, strictPort: true },
+  server: { host: '127.0.0.1', port, strictPort: true,
+    watch: { ignored: ['**/test-artifacts/**', '**/marketing/**', '**/landing-next/**'] } },
 })
 await server.listen()
 const browser = await puppeteer.launch({ headless: true, args: process.env.CI ? ['--no-sandbox'] : [] })
@@ -62,6 +64,7 @@ page.on('request', async (request) => {
     if (failProcessing) { status = 422; payload = { detail: 'Fixture transcription refused' } }
     else payload = { success: true, captions: [caption], detected_language: 'english' }
   }
+  else if (url.pathname === '/api/caption-emotions') payload.lines = []
   else if (url.pathname === '/api/editor-preferences/load') payload.preferences = { revision: 0, brand_kits: [], glossary_terms: [] }
   else if (url.pathname === '/api/editor-preferences/save') payload.preferences = { revision: 1, brand_kits: [], glossary_terms: [] }
   else if (url.pathname === '/api/draft/load') payload = { revision: 0, draft: null }
@@ -100,27 +103,11 @@ const pickFile = async (path) => {
 try {
   // A short, genuinely playable clip so the browser can read its length and play it.
   await page.goto(`${origin}/e2e/fixtures/editor.html`)
-  const clip = await page.evaluate(async () => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 64; canvas.height = 112
-    const context = canvas.getContext('2d')
-    const recorder = new MediaRecorder(canvas.captureStream(10), { mimeType: 'video/webm' })
-    const chunks = []
-    recorder.ondataavailable = (event) => chunks.push(event.data)
-    let frame = 0
-    const timer = setInterval(() => { context.fillStyle = frame++ % 2 ? '#c23660' : '#2f6fc4'; context.fillRect(0, 0, 64, 112) }, 100)
-    recorder.start()
-    await new Promise((done) => setTimeout(done, 1200))
-    recorder.stop()
-    await new Promise((done) => { recorder.onstop = done })
-    clearInterval(timer)
-    const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer())
-    let binary = ''
-    bytes.forEach((value) => { binary += String.fromCharCode(value) })
-    return btoa(binary)
-  })
-  const clipPath = join(workDir, 'fixture.webm')
-  await writeFile(clipPath, Buffer.from(clip, 'base64'))
+  // MediaRecorder's streaming WebM can report Infinity duration. A finalized
+  // MP4 gives this upload test deterministic metadata and genuine playback.
+  const clipPath = join(workDir, 'fixture.mp4')
+  execFileSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'testsrc2=s=64x112:r=10:d=1.2',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', clipPath], { stdio: 'pipe', windowsHide: true })
 
   // 1. The upload starts on file pick and finishes before Generate is pressed.
   await openUploadWindow()
@@ -147,6 +134,45 @@ try {
   assert.equal(called('/api/uploads/discard').length, 0, 'a used upload is never discarded')
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('captionEditorState') || '{}').videoUrl || ''), `/api/media/upload/${fileId}?token=t`, 'saved drafts keep the storage link, not the device-only link')
 
+  // Exercise the actual uploaded video and real editor panels at phone size.
+  await page.setViewport({ width: 390, height: 844 })
+  await page.waitForSelector('[data-mobile-dock]')
+  await page.evaluate(() => document.querySelector('button[aria-label="Skip guide"]')?.click())
+  const frameBox = () => page.$eval('.lekha-video-frame', el => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return { x, y, width, height }
+  })
+  const settled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  const openTab = async (label) => {
+    const button = await page.evaluateHandle(name => [...document.querySelectorAll('[data-mobile-dock] nav button')]
+      .find(node => node.textContent.trim() === name), label)
+    await button.asElement().click()
+    await button.dispose()
+    await page.waitForSelector(`section[aria-label="${label} tools"]`, { visible: true })
+    await settled()
+  }
+  await settled()
+  const before = await frameBox()
+  for (const label of ['Captions', 'Style', 'Text', 'Animate', 'Layers', 'Timeline', 'Templates']) {
+    await openTab(label)
+    assert.deepEqual(await frameBox(), before, label + ' must keep the video size and position')
+    assert.ok(await page.$eval('[data-mobile-dock] section', panel => {
+      const box = panel.getBoundingClientRect()
+      const frame = document.querySelector('.lekha-video-frame').getBoundingClientRect()
+      const y = (Math.max(box.top, frame.top) + Math.min(box.bottom, frame.bottom)) / 2
+      return box.top < frame.bottom && box.bottom > frame.top && panel.contains(document.elementFromPoint(innerWidth / 2, y))
+    }), label + ' must be touchable above the preview')
+  }
+  const card = '[data-mobile-dock] [data-template-card-id]'
+  await page.waitForSelector(card, { visible: true })
+  const picked = await page.$eval(card, node => node.dataset.templateCardId)
+  await page.click(card)
+  await page.waitForSelector('[data-mobile-dock] section', { hidden: true, timeout: 5000 })
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('captionEditorState')).captionStyle.template_20_id === id, {}, picked)
+  assert.deepEqual(await frameBox(), before, 'template selection returns to the same frame')
+  await page.setViewport({ width: 1440, height: 1100 })
+  await page.waitForSelector('[data-mobile-dock]', { hidden: true })
+
   // A replacement must not attach its media to the previous account project
   // while the provider is still processing. Wait beyond the autosave debounce.
   for (let wait = 0; wait < 100 && !savedProjects.size; wait += 1) await new Promise((done) => setTimeout(done, 100))
@@ -156,7 +182,7 @@ try {
   const originalSettled = () => [...savedProjects.values()][0]?.duration > 0 && Date.now() - lastSaveAt > 3000
   for (let wait = 0; wait < 200 && !originalSettled(); wait += 1) await new Promise((done) => setTimeout(done, 100))
   assert.equal(savedProjects.size, 1, 'the original project has an account copy')
-  assert.ok(originalSettled(), 'the original project saves its video length before Upload New')
+  assert.ok(originalSettled(), `the original project saves its video length before Upload New: ${JSON.stringify({ drafts: [...savedProjects.values()].map(({ duration, fileId, projectId }) => ({ duration, fileId, projectId })), quietMs: Date.now() - lastSaveAt, browser: await page.evaluate(() => ({ duration: document.querySelector('video')?.duration, storedDuration: JSON.parse(localStorage.getItem('captionEditorState') || '{}').duration })) })}`)
   const [previousId, previousDraft] = [...savedProjects][0]
   const previousJson = JSON.stringify(previousDraft)
   fileId = '123e4567-e89b-12d3-a456-426614174222'

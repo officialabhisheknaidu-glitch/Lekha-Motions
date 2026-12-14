@@ -133,7 +133,7 @@ const plans = [
       '2 hr download link',
     ],
     cta: 'Get Started',
-    popular: false,
+    featured: false,
   },
   {
     id: 'creator',
@@ -143,7 +143,7 @@ const plans = [
     monthlyPaise: planCatalog.creator.inr_paise, yearlyPaise: planCatalog.creator_yearly.inr_paise,
     monthlyUsdCents: planCatalog.creator.usd_cents, yearlyUsdCents: planCatalog.creator_yearly.usd_cents,
     credits: planCatalog.creator.credits,
-    description: 'Best value for serious creators',
+    description: 'For creators who translate videos',
     icon: Crown,
     features: [
       '45 video credits / month',
@@ -157,7 +157,7 @@ const plans = [
       '24 hr download link',
     ],
     cta: 'Go Creator',
-    popular: true,
+    featured: true,
   },
   {
     id: 'pro',
@@ -181,7 +181,7 @@ const plans = [
       '72 hr download link',
     ],
     cta: 'Go Pro',
-    popular: false,
+    featured: false,
   }
 ]
 
@@ -199,7 +199,8 @@ function getPlanFeatures(plan, billing) {
   return [creditsLabel, ...plan.features.slice(1)]
 }
 
-export default function PricingSection() {
+export default function PricingSection({ standalone = false }) {
+  const Heading = standalone ? 'h1' : 'h2'
   const [processingPlan, setProcessingPlan] = useState(null)
   const [billing, setBilling] = useState('yearly')
   const [selectedPlan, setSelectedPlan] = useState(null)
@@ -391,17 +392,17 @@ export default function PricingSection() {
       <div className="absolute right-1/4 top-20 h-64 w-64 rounded-full bg-[#BF953F]/10 blur-[120px]" />
       <div className="relative mx-auto max-w-7xl px-5 sm:px-6">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
+          initial={standalone ? false : { y: 20 }}
+          whileInView={{ y: 0 }}
           viewport={{ once: true }}
           className="text-center mb-12"
         >
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#F5A623]">Creator-friendly pricing</p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-white sm:text-5xl">
-            Simple plans. <span className="landing-highlight landing-highlight-gold font-serif font-normal italic">Serious output.</span>
-          </h2>
+          <Heading className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-white sm:text-5xl">
+            {standalone ? 'Plans and pricing' : <>Simple plans. <span className="landing-highlight landing-highlight-gold font-serif font-normal italic">Serious output.</span></>}
+          </Heading>
           <p className="mt-4 text-[#949494] mb-8">
-            Choose the plan that fits your content schedule.
+            Monthly plans last 30 days and yearly plans last 365 days. Unused credits expire with your plan.
           </p>
 
           <label className="mx-auto mb-4 flex w-fit items-center gap-2 text-sm text-gray-300">
@@ -442,28 +443,28 @@ export default function PricingSection() {
           {plans.map((plan, idx) => (
             <motion.div
               key={plan.id}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
+              initial={standalone ? false : { y: 20 }}
+              whileInView={{ y: 0 }}
               viewport={{ once: true }}
               transition={{ delay: idx * 0.1 }}
               className="landing-pricing-card relative flex cursor-pointer flex-col rounded-2xl bg-[#11100f]/75 p-6 backdrop-blur-xl md:p-8"
               onClick={() => setSelectedPlan(plan.id)}
-              style={(plan.popular || selectedPlan === plan.id) ? {
+              style={(plan.featured || selectedPlan === plan.id) ? {
                 background: 'linear-gradient(#18181b, #18181b) padding-box, linear-gradient(135deg, #BF953F 0%, #FCF6BA 45%, #B38728 70%, #AA771C 100%) border-box',
                 border: '2px solid transparent',
                 boxShadow: '0 0 20px rgba(191,149,63,0.15)'
               } : { border: '1px solid rgba(255,255,255,0.1)' }}
             >
-              {plan.popular && (
+              {plan.featured && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
                   <span className="px-4 py-1 rounded-full text-black text-xs font-semibold" style={{ background: 'linear-gradient(135deg, #BF953F 0%, #FCF6BA 45%, #B38728 70%, #AA771C 100%)' }}>
-                    Most Popular
+                    Translation
                   </span>
                 </div>
               )}
 
-              <div className={`w-12 h-12 rounded-xl ${plan.popular ? 'bg-white' : 'bg-zinc-800'} flex items-center justify-center mb-6`}>
-                <plan.icon className={`w-6 h-6 ${plan.popular ? 'text-black' : 'text-white'}`} />
+              <div className={`w-12 h-12 rounded-xl ${plan.featured ? 'bg-white' : 'bg-zinc-800'} flex items-center justify-center mb-6`}>
+                <plan.icon className={`w-6 h-6 ${plan.featured ? 'text-black' : 'text-white'}`} />
               </div>
 
               <h3 className="text-base md:text-xl font-semibold text-white mb-1">{plan.name}</h3>
@@ -480,8 +481,8 @@ export default function PricingSection() {
               {billing === 'yearly' ? (
                 <p className="text-xs text-[#F5A623] mb-5">
                   {isInternational
-                    ? `${plan.yearlyUsdPrice} billed yearly · ~${getDiscountPercent(plan.monthlyUsdCents, plan.yearlyUsdCents)}% off`
-                    : `₹${formatInrPrice(plan.yearlyPaise)} billed yearly · ~${getDiscountPercent(plan.monthlyPaise, plan.yearlyPaise)}% off`}
+                    ? `${plan.yearlyUsdPrice} for 365 days · ~${getDiscountPercent(plan.monthlyUsdCents, plan.yearlyUsdCents)}% off`
+                    : `₹${formatInrPrice(plan.yearlyPaise)} for 365 days · ~${getDiscountPercent(plan.monthlyPaise, plan.yearlyPaise)}% off`}
                 </p>
               ) : (
                 <div className="mb-5" />
@@ -515,11 +516,17 @@ export default function PricingSection() {
           The checkout shows the final currency, applicable taxes, and total payable amount before you authorize payment.
           Plans are one-time purchases and do not auto-renew.
         </p>
+        <p className="mt-3 flex flex-wrap justify-center gap-4 text-sm text-white/80 underline underline-offset-4">
+          <a href="/termsandconditions">Terms</a>
+          <a href="/privacypolicy">Privacy</a>
+          <a href="/refundpolicy">Refunds and cancellations</a>
+          <a href="/contact">Contact us</a>
+        </p>
 
         {/* Feature Comparison */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
+          initial={standalone ? false : { y: 20 }}
+          whileInView={{ y: 0 }}
           viewport={{ once: true }}
           className="landing-pricing-comparison mt-16 overflow-hidden rounded-2xl border border-white/10 bg-[#11100f]/75 backdrop-blur-xl"
         >

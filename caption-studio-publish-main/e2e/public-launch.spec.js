@@ -8,6 +8,9 @@ test.beforeEach(async ({ page }) => {
 
 const publicRoutes = [
   ['home', '/', /Lekha Captions/i],
+  ['about', '/about', /About Lekha Captions/i],
+  ['contact', '/contact', /Contact us/i],
+  ['pricing', '/pricing', /do not auto-renew/i],
   ['faq', '/Faq', /frequently asked|questions/i],
   ['support', '/HelpAndSupport', /help|support/i],
   ['terms', '/TermsAndConditions', /terms/i],
@@ -100,6 +103,45 @@ test('public support content remains available while authentication is unavailab
   expect(attestationRequests).toEqual([])
 })
 
+test('public fonts load locally and Global Privacy Control blocks ad measurement', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL).origin
+  const requested = []
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true })
+  })
+  await page.route('**/*', (route) => {
+    const url = route.request().url()
+    requested.push(url)
+    return new URL(url).origin === origin ? route.continue() : route.abort()
+  })
+
+  await page.goto('/PrivacyPolicy')
+  const faces = await page.evaluate(async () => {
+    return Promise.all(['Inter', 'Plus Jakarta Sans'].map(async (family) => {
+      const loaded = await document.fonts.load(`600 16px "${family}"`, 'Example')
+      return loaded.length
+    }))
+  })
+  expect(faces.every(count => count > 0)).toBe(true)
+  expect(requested.some(url => url.startsWith(`${origin}/fonts/ui/inter-`))).toBe(true)
+  expect(requested.some(url => url.startsWith(`${origin}/fonts/ui/plus-jakarta-sans-`))).toBe(true)
+  expect(requested.filter(url => /fonts\.(googleapis|gstatic)\.com/.test(url))).toEqual([])
+  expect(requested.filter(url => /googletagmanager|google-analytics|googleadservices/.test(url))).toEqual([])
+
+  await page.getByRole('button', { name: 'Choose settings' }).click()
+  await expect(page.getByLabel('Advertising measurement')).toBeDisabled()
+  await page.getByLabel('Site analytics').check()
+  await page.getByLabel('I’m 18 or older').check()
+  await page.getByRole('button', { name: 'Save choices' }).click()
+  await expect(page.getByText('Optional measurement cookies')).toHaveCount(0)
+  const choices = await page.evaluate(() => [
+    localStorage.getItem('lekha.analytics-consent.adult.v3'),
+    localStorage.getItem('lekha.ads-consent.adult.v3'),
+  ])
+  expect(choices).toEqual(['granted', 'denied'])
+  expect(requested.filter(url => /AW-18501179190|googleadservices/.test(url))).toEqual([])
+})
+
 for (const storage of ['localStorage', 'sessionStorage', 'quota']) {
   test(`homepage remains usable with ${storage} unavailable`, async ({ page }) => {
     await page.addInitScript((kind) => {
@@ -114,7 +156,7 @@ for (const storage of ['localStorage', 'sessionStorage', 'quota']) {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('main')).toBeVisible()
     await expect(page.getByText('Something went wrong in the application.')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Switch to light mode' }).first().click()
+    await page.locator('#root').getByRole('button', { name: 'Switch to light mode' }).first().click()
     await expect(page.locator('.landing-page')).toHaveAttribute('data-theme', 'light')
   })
 }

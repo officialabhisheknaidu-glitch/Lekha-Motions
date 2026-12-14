@@ -696,13 +696,14 @@ def upload_to_firebase_storage(
                 {"delete_at_epoch": str(int(time.time() + ttl * 3600))},
             )
             db = get_db()
-            if db:
-                schedule_id = hashlib.sha256(safe_remote.encode("utf-8")).hexdigest()
-                db.collection("export_expirations").document(schedule_id).set({
-                    "remote_path": safe_remote,
-                    "expire_at": datetime.now(timezone.utc) + timedelta(hours=ttl),
-                    "created_at": datetime.now(timezone.utc),
-                })
+            if not db:
+                raise RuntimeError("Export expiration scheduling unavailable")
+            schedule_id = hashlib.sha256(safe_remote.encode("utf-8")).hexdigest()
+            db.collection("export_expirations").document(schedule_id).set({
+                "remote_path": safe_remote,
+                "expire_at": datetime.now(timezone.utc) + timedelta(hours=ttl),
+                "created_at": datetime.now(timezone.utc),
+            })
             print(f"[Storage] Uploaded {safe_remote} to S3-compatible durable storage")
             return s3_signed_download_url(safe_remote, ttl * 3600)
         except Exception as e:
@@ -1138,10 +1139,18 @@ def delete_expired_uploads(batch_size: int = 400, stats=None):
             # A completed upload's object is owned by its `upload_expirations`
             # schedule, which jobs may extend; only unfinished uploads go here.
             if remote_path.startswith("uploads/") and intent.get("status") != "completed":
-                if intent.get("upload_protocol") == S3_UPLOAD_PROTOCOL and intent.get("upload_id"):
-                    # Parts of an unfinished multipart upload are billed until aborted.
-                    abort_s3_multipart_upload(remote_path, str(intent["upload_id"]))
-                delete_from_firebase_storage(remote_path)
+                try:
+                    if intent.get("upload_protocol") == S3_UPLOAD_PROTOCOL and intent.get("upload_id"):
+                        # A repeated abort is safe after a lost response (404).
+                        abort_s3_multipart_upload(remote_path, str(intent["upload_id"]))
+                    if not delete_from_firebase_storage(remote_path):
+                        raise RuntimeError("Incomplete upload cleanup failed")
+                except Exception as error:
+                    # Keep the pointer for the next pass. Continue with other
+                    # expired files even if this one object is unavailable.
+                    stats["failed"] += 1
+                    stats["error"] = error
+                    continue
             intent_doc.reference.delete()
         due_docs = list(
             db.collection("upload_expirations")
@@ -1264,16 +1273,23 @@ def delete_from_firebase_storage(remote_path: str):
         print(f"[Storage] Delete failed: {e}")
         return False
 
-def delete_user_exports(uid: str):
+def delete_user_exports(uid: str, *, file_id: str = ""):
     """Delete every export owned by a user, including objects omitted from history."""
     safe_uid = str(uid).strip()
     if not safe_uid or "/" in safe_uid or "\\" in safe_uid:
         return None
+    prefix = f"exports/{safe_uid}/"
+    if file_id:
+        if any(ch not in "0123456789abcdefABCDEF-" for ch in file_id) or len(file_id) not in (32, 36):
+            return None
+        prefix += f"export_{file_id}_"
     deleted = 0
     if s3_is_configured():
         try:
-            for row in iter_s3_objects(prefix=f"exports/{safe_uid}/"):
-                delete_s3_file(str(row.get("Key") or ""))
+            for row in iter_s3_objects(prefix=prefix):
+                key = str(row.get("Key") or "")
+                if not key.startswith(prefix) or not delete_s3_file(key):
+                    return None
                 deleted += 1
             return deleted
         except Exception as e:
@@ -1283,7 +1299,7 @@ def delete_user_exports(uid: str):
     if not bucket:
         return None
     try:
-        blobs = bucket.list_blobs(prefix=f"exports/{safe_uid}/", page_size=100)
+        blobs = bucket.list_blobs(prefix=prefix, page_size=100)
         for page in blobs.pages:
             page_blobs = list(page)
             if not page_blobs:

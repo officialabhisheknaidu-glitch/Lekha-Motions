@@ -46,8 +46,9 @@ def create_analytics_router(
         export_failed = counters.get("export_failed_http", 0) + counters.get("export_failed_exception", 0)
         process_success = counters.get("process_success", 0)
         process_failed = counters.get("process_failed", 0)
-        alert_failure_ratio("export", export_success, export_failed)
-        alert_failure_ratio("process", process_success, process_failed)
+        if day_key == utcnow().date().isoformat():
+            alert_failure_ratio("export", export_success, export_failed)
+            alert_failure_ratio("process", process_success, process_failed)
 
         terminal_success = export_success + process_success
         terminal_failed = export_failed + process_failed
@@ -106,10 +107,20 @@ def create_analytics_router(
         )
 
         return {
-            "window": {"kind": "utc_day", "date": day_key, "timezone": "UTC"},
+            "window": {"kind": "utc_day", "date": day_key, "timezone": "UTC",
+                       "counters_available": bool(counters)},
             "counters": counters,
             "metrics": {
                 "signups": counters.get("account_signup", 0),
+                "repeat_plan_purchases": counters.get("repeat_plan_purchase", 0),
+                "topup_purchases": counters.get("topup_purchase", 0),
+                "repeat_exports": counters.get("repeat_export", 0),
+                "failed_exports": export_failed,
+                "failed_transcriptions": process_failed,
+                **{key: (reconciliation or {}).get(key) for key in (
+                    "refunds_inr", "payment_fees_inr", "sales_tax_inr", "marketing_spend_inr",
+                    "net_receipts_inr", "contribution_inr",
+                )},
                 "uploads": counters.get("upload_success", 0),
                 "completed_transcriptions": process_success,
                 "completed_exports": export_success,

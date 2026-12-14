@@ -4,7 +4,12 @@ Use this checklist for the controlled launch. The owner's essential-only scope
 in `CONTROLLED_LAUNCH_SCOPE.md` supersedes older enterprise/mass-launch approval
 requirements. Optional work is listed separately and is not marked completed.
 
+See the [11 December owner and live checklist](LAUNCH_FOLLOW_UP.md) before the next release. Deployment remains on hold until billing is resolved.
+The [14 December audit](PRIVACY_SECURITY_TLS_REVIEW_2026-12-14.md) records the current code review, TLS results and remaining release checks.
+
 ## Privacy + User Rights
+- [x] Local implementation covers adult declarations, revocable privacy nominations, privacy ticket deadlines and the [India breach procedure](INCIDENT_RESPONSE.md).
+- [ ] Verify [processor agreements](PROCESSOR_REVIEW.md), operational inbox coverage, legal retention scope, deployed TTL settings and the [privacy release checks](PRIVACY_OPERATIONS.md).
 - [x] User can export account data (`/api/account-export`)
 - [x] User can delete account data (`/api/account-delete`)
 - [x] Public privacy policy URL is linked in product footer
@@ -53,7 +58,8 @@ requirements. Optional work is listed separately and is not marked completed.
 - [x] Record a concurrent staging media capacity run covering upload, transcription, queue saturation, rendering, storage, downloads, provider limits, cost ceilings, autoscaling, and recovery (`OWNER_CONFIRMATIONS_2026-09-02.md`; private logs retained outside the public repository)
 - [x] Publish and verify canonical public pricing and policy routes (September Next.js evidence: `DEPLOYED_RELEASE_2026-09-07.md`; the current October homepage/editor uses a unified Vite deployment — `CURRENT_LAUNCH_BLOCKERS_2026-10-08.md`). Historical route evidence is not a current-candidate acceptance pass.
 - [x] Approve and test production RTO/RPO, concurrency, provider quotas, scaling thresholds, support SLA, on-call coverage, and rollback ownership (`PRODUCTION_OPERATIONAL_APPROVAL_2026-09-02.md`; `PRODUCTION_OPERATIONS_PROFILE.json`)
-- [x] Approve the repository visibility decision and sanitize all public history (`REPOSITORY_PRIVACY_REVIEW_2026-09-02.md`; `REPOSITORY_PRIVACY_REWRITE_2026-09-03.md`)
+- [x] Approve repository visibility and record the earlier history cleanup (`REPOSITORY_PRIVACY_REVIEW_2026-09-02.md`; `REPOSITORY_PRIVACY_REWRITE_2026-09-03.md`)
+- [ ] Resolve the remaining author-email metadata finding from the 14 December repository scan with the owner.
 
 ## Optional — deferred by the owner
 

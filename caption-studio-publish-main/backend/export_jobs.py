@@ -28,7 +28,7 @@ try:
     from . import entitlements
     from . import media_records
     from .job_state import LOCAL_LOCK as JOB_STATE_LOCK, transition as transition_export_job
-    from .notifications import create_notification
+    from .notifications import create_notification, notify_job_problem
     from .rendering.cache import render_cache_eligible, render_cache_identity
     from .media_storage import is_configured as s3_storage_configured
     from . import optional_deps
@@ -42,7 +42,7 @@ except ImportError:  # Direct execution from backend/ remains supported.
     import entitlements
     import media_records
     from job_state import LOCAL_LOCK as JOB_STATE_LOCK, transition as transition_export_job
-    from notifications import create_notification
+    from notifications import create_notification, notify_job_problem
     from rendering.cache import render_cache_eligible, render_cache_identity
     from media_storage import is_configured as s3_storage_configured
     import optional_deps
@@ -178,7 +178,7 @@ def _record_export_usage(
     def _record(transaction):
         usage_doc = usage_ref.get(transaction=transaction)
         if usage_doc.exists:
-            return []
+            return [], False
 
         user_doc = user_ref.get(transaction=transaction)
         if not user_doc.exists:
@@ -216,9 +216,12 @@ def _record_export_usage(
             "expire_at": datetime.now(timezone.utc) + timedelta(days=400),
         })
         transaction.update(user_ref, user_update)
-        return dropped_history
+        return dropped_history, bool(current_user.get("history"))
 
-    return _record(db.transaction())
+    dropped, repeat = _record(db.transaction())
+    if repeat:
+        observability._track_event("repeat_export", {})
+    return dropped
 
 
 def _load_recorded_export_result(uid: str, export_job_id: str, file_id: str):
@@ -261,7 +264,9 @@ def _set_export_job(job_id: str, status: str, *, expected_status=None, **kwargs)
         if app_state._export_queue is not None and not persisted:
             raise RuntimeError("Export job state could not be persisted to shared storage")
         app_state._export_jobs[job_id] = payload
-        return payload
+    if persisted and payload.get("status") == "failed" and seed.get("status") != "failed":
+        notify_job_problem(firebase_admin_setup.get_db(), payload.get("uid"), job_id, "export", "failed")
+    return payload
 
 
 def _refresh_completed_export_payload(payload: Dict[str, Any], uid: str, job_id: str) -> Dict[str, Any]:
@@ -772,13 +777,11 @@ async def _process_export_job_core(req: api_models.ExportRequest, uid: str, rid:
             "createdAt": now * 1000,
             "firebase_path": f"exports/{uid}/{output_filename}" if firebase_url else None
         }
-        dropped_history = _record_export_usage(
+        # A short history is a display limit. The independent expiry schedule
+        # owns deletion so a sixth export cannot break an earlier download.
+        _record_export_usage(
             db, user_ref, history_item, now, export_job_id, result_payload=payload
         )
-        for dropped in dropped_history:
-            dropped_path = dropped.get("firebase_path") if isinstance(dropped, dict) else ""
-            if dropped_path:
-                firebase_admin_setup.delete_from_firebase_storage(dropped_path)
 
     completed_at = time.time()
     total_ms = int((completed_at - queue_entered_at) * 1000)

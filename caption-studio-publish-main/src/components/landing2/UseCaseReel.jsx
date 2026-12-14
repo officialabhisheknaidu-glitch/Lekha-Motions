@@ -4,7 +4,7 @@ const routes = [
   {
     code: 'Gate R1',
     title: 'Reels & Shorts',
-    description: 'Punchy, styled captions that keep viewers watching to the end.',
+    description: 'Highlight key words in short, fast-paced videos.',
     color: '#6ee7ff',
   },
   {
@@ -22,7 +22,7 @@ const routes = [
   {
     code: 'Seat 4C',
     title: 'Product stories',
-    description: 'Launch videos that land in any language, any market.',
+    description: 'Add translated captions to product demos for new audiences.',
     color: '#ff7b9f',
   },
 ]

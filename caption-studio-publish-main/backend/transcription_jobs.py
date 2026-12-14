@@ -10,6 +10,11 @@ from fastapi import HTTPException
 from google.api_core.exceptions import Aborted, NotFound
 from google.cloud import firestore
 
+if __package__:
+    from .notifications import notify_job_problem
+else:
+    from notifications import notify_job_problem
+
 
 TERMINAL = {"completed", "failed", "unknown", "cancelled"}
 MAX_EXECUTION_SECONDS = 35 * 60
@@ -167,7 +172,10 @@ class TranscriptionJobs:
                 tx.set(lock, {"job_id": job_id, "status": final_status})
             tx.delete(outbox)
             return True
-        return finish(self.db.transaction())
+        changed = finish(self.db.transaction())
+        if changed and status in {"failed", "unknown"}:
+            notify_job_problem(self.db, uid, job_id, "transcription", status)
+        return changed
 
     def dispatch(self, queue, job_id=None):
         """Deliver outbox entries to the queue; only ``job_id`` when given.

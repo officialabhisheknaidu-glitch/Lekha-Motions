@@ -88,8 +88,8 @@ const plans = [
     monthlyUsdCents: planCatalog.creator.usd_cents, yearlyUsdCents: planCatalog.creator_yearly.usd_cents,
     credits: planCatalog.creator.credits,
     icon: Crown,
-    description: 'Best value for serious creators',
-    popular: true,
+    description: 'For creators who translate videos',
+    featured: true,
     features: [
       '45 video credits / month',
       'Max 3 min per video',
@@ -501,7 +501,7 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
         <DialogHeader>
           <DialogTitle className="text-lg text-white">Choose Your Plan</DialogTitle>
           <DialogDescription className="text-gray-400">
-            Professional captions for every language and every creator
+            Compare video credits, translation and export quality
           </DialogDescription>
         </DialogHeader>
 
@@ -548,21 +548,21 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
                   setSelectedPlan(plan.id)
                   if (!processingPlan) handlePayment(plan)
                 }}
-                style={(plan.popular || selectedPlan === plan.id) ? {
+                style={(plan.featured || selectedPlan === plan.id) ? {
                   background: 'linear-gradient(#18181b, #18181b) padding-box, linear-gradient(135deg, #BF953F 0%, #FCF6BA 45%, #B38728 70%, #AA771C 100%) border-box',
                   border: '2px solid transparent',
                   boxShadow: '0 0 16px rgba(191,149,63,0.12)'
                 } : { border: '1px solid rgba(255,255,255,0.1)' }}
               >
-                {plan.popular && (
+                {plan.featured && (
                   <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
                     <span className="inline-flex whitespace-nowrap leading-none text-black text-[11px] font-bold px-3.5 py-1.5 rounded-full shadow-[0_6px_18px_rgba(0,0,0,0.18)]" style={{ background: 'linear-gradient(135deg, #BF953F 0%, #FCF6BA 45%, #B38728 70%, #AA771C 100%)' }}>
-                      MOST POPULAR
+                      TRANSLATION
                     </span>
                   </div>
                 )}
 
-                <div className={`w-9 h-9 rounded-lg flex items-center justify-center mb-2.5 ${plan.popular ? 'bg-white' : 'bg-white/10'}`}>
+                <div className={`w-9 h-9 rounded-lg flex items-center justify-center mb-2.5 ${plan.featured ? 'bg-white' : 'bg-white/10'}`}>
                   <Icon className="w-5 h-5 text-black" />
                 </div>
 
@@ -601,7 +601,7 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
                     handlePayment(plan)
                   }}
                   disabled={processingPlan === plan.id}
-                  className={`mt-auto w-full py-5 font-semibold rounded-[4px] ${plan.popular
+                  className={`mt-auto w-full py-5 font-semibold rounded-[4px] ${plan.featured
                     ? 'bg-white hover:bg-gray-100 text-black'
                     : 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
                   }`}
