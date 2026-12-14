@@ -9,7 +9,7 @@
 // variable the owner creates in the Railway environment first.
 import { defineRailway, github, group, project, redis, service } from "railway/iac"
 
-const REPO = "abhishek144-creator/lekha-captions"
+const REPO = "officialabhisheknaidu-glitch/Lekha-Motions"
 const APP_DIR = "caption-studio-publish-main"
 // Closest Railway region to Indian users.
 const REGION = "asia-southeast1-eqsg3a"
