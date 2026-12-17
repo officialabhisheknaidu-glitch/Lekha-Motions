@@ -22,6 +22,7 @@ const EXCEPTIONS = []
 const WORKSPACES = [
   { dir: '.', label: 'app' },
   { dir: 'landing-next', label: 'landing-next' },
+  { dir: 'marketing/launch-film-v7/film', label: 'launch-film' },
 ]
 
 const BLOCKING = new Set(['high', 'critical'])
@@ -71,7 +72,9 @@ const failures = []
 const usedExceptions = new Set()
 
 for (const { dir, label } of WORKSPACES) {
-  if (!existsSync(path.join(repoRoot, dir, 'package.json'))) continue
+  for (const file of ['package.json', 'package-lock.json']) {
+    if (!existsSync(path.join(repoRoot, dir, file))) throw new Error(`Missing ${label} audit input: ${file}`)
+  }
   for (const advisory of auditWorkspace(dir)) {
     const exception = EXCEPTIONS.find(
       (e) => e.id === advisory.id && e.package === advisory.package && e.workspace === dir,
