@@ -17,7 +17,9 @@ const PENDING_PURCHASE_KEY = 'lekha.pendingPurchase'
 
 function savePendingPurchase(planId, billing, currency) {
   try {
-    window.sessionStorage.setItem(PENDING_PURCHASE_KEY, JSON.stringify({ planId, billing, currency }))
+    window.sessionStorage.setItem(PENDING_PURCHASE_KEY, JSON.stringify({
+      planId, billing, currency: currency === 'USD' ? 'USD' : 'INR',
+    }))
   } catch {
     // Checkout still falls back to the normal post-signup pricing page.
   }

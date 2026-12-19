@@ -60,7 +60,7 @@ def _safe_fields(fields):
         if isinstance(value, (list, tuple)):
             return [clean(item) for item in value]
         if isinstance(value, str) and re.search(
-                r"(?i)(?:https?://|bearer\s|@|[?&](?:token|signature)=|eyJ[\w-]+\.)", value):
+                r"(?i)(?:https?://|bearer\s|@|[?&](?:token|signature)=|eyJ)", value):
             return "[redacted]"
         return value
     return {key: clean(value) for key, value in fields.items() if str(key).lower() not in private}

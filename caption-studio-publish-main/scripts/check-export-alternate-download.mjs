@@ -40,7 +40,11 @@ try {
   const folder = path.resolve('test-artifacts/alternate-download')
   await fs.mkdir(folder, { recursive: true })
   const downloadPath = await fs.mkdtemp(path.join(folder, 'run-'))
-  browser = await puppeteer.launch({ headless: true })
+  browser = await puppeteer.launch({
+    headless: true,
+    args: process.env.CI === 'true' && process.env.PUPPETEER_CI_NO_SANDBOX === '1'
+      ? ['--no-sandbox'] : [],
+  })
   const cdp = await browser.target().createCDPSession()
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath, eventsEnabled: true })
   const progress = new Map()

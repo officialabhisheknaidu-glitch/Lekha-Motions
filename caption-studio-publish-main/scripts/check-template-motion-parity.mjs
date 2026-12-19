@@ -27,6 +27,14 @@ const projectRoot = new URL('../', import.meta.url);
 // Normalize CRLF so newline-sensitive source-pattern checks survive Windows
 // autocrlf checkouts.
 const readSource = async (url) => (await fs.readFile(url, 'utf8')).replace(/\r\n/g, '\n');
+const editorCss = new URL('public/fonts/editor/editor.css', projectRoot)
+const editorFonts = await readSource(editorCss)
+const fontAssets = new Set([...editorFonts.matchAll(/url\(\.\/([a-z0-9-]+\.woff2)\)/g)].map(match => match[1]))
+if (!fontAssets.size) fail('editor stylesheet has no local font assets')
+for (const asset of fontAssets) {
+  const bytes = await fs.readFile(new URL(asset, editorCss))
+  if (bytes.toString('ascii', 0, 4) !== 'wOF2') fail('invalid font asset ' + asset)
+}
 const advancedSource = await readSource(
   new URL('src/assets/lekha-captions-T11-T35.html', projectRoot),
 );
@@ -934,8 +942,9 @@ for (const templateId of KEYFRAME_ADVANCED_TEMPLATE_IDS) {
   if (!keyframeCss.includes(`font-family: '${primaryFont}', 'Noto`)) {
     fail(`${templateId} font stack must start with ${primaryFont} and fall back to Noto`);
   }
-  if (!advancedSource.includes(`family=${primaryFont.replace(/ /g, '+')}`)) {
-    fail(`${templateId} gallery does not import ${primaryFont} from Google Fonts`);
+  if (!advancedSource.includes("@import url('/fonts/editor/editor.css')") ||
+      !editorFonts.includes("font-family:'" + primaryFont + "'")) {
+    fail(templateId + ' gallery is missing local font ' + primaryFont)
   }
 }
 if (!videoPlayerSource.includes('seekKeyframeTemplateAnimations(block, { elapsedMs, captionDurationMs, settled: !playing })')

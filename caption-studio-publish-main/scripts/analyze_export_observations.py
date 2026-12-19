@@ -16,6 +16,7 @@ import hashlib
 import json
 import math
 import pathlib
+import sys
 
 
 def _record(entry):
@@ -472,7 +473,6 @@ def main():
         business_evidence,
     )
     if args.daily_hosting:
-        import sys
         sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
         from backend.cost_reconciliation import CostReconciliationRequest, build_cost_reconciliation
         validated = CostReconciliationRequest.model_validate(report)
@@ -480,7 +480,10 @@ def main():
     rendered = json.dumps(report, indent=2, allow_nan=False)
     if args.output:
         args.output.write_text(rendered + "\n", encoding="utf-8")
-    print(rendered)
+    # Keep invoice evidence and per-workload detail out of console and CI logs.
+    print(json.dumps({"completed": int(report["completed"]), "failed": int(report["failed"])}))
+    if not args.output:
+        print("Use --output for the complete private report.", file=sys.stderr)
 
 
 if __name__ == "__main__":

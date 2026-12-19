@@ -24,11 +24,24 @@ import lcPicksTemplateHtml from '../../assets/lekha-captions-lc-picks.html?raw';
 import { STUDIO_TEMPLATE_FONT_URL } from './studioTemplateFonts.js';
 import { DEFAULT_CAPTION_POSITION_Y } from '../../lib/captionDefaults.js';
 
+// Only bundled gallery assets enter this inert document. Remove active content
+// before extracting styles and card markup for the sandboxed previews.
+function parseTemplate(value) {
+  return new DOMParser().parseFromString(String(value), 'text/html')
+}
+
 function sanitizeTemplateHtml(value = '') {
-  return String(value)
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/\s+bis_skin_checked="[^"]*"/gi, '')
-    .replace(/<!-- saved from url=.*?-->\s*/gi, '');
+  if (typeof DOMParser === 'undefined') return ''
+  const doc = parseTemplate(value)
+  doc.querySelectorAll('script, iframe, object, embed, base, template, form, link, meta').forEach(node => node.remove())
+  doc.querySelectorAll('*').forEach(node => {
+    for (const attr of node.getAttributeNames()) {
+      if (/^(?:on|bis_)|^(?:src|srcset|srcdoc|href|xlink:href|action|formaction|poster)$/i.test(attr)) {
+        node.removeAttribute(attr)
+      }
+    }
+  })
+  return doc.documentElement.outerHTML
 }
 
 const sanitizedLegacyTemplateHtml = sanitizeTemplateHtml(legacyTemplateHtml);
@@ -193,18 +206,8 @@ const TEMPLATE_ACCENT_COLOR_MAP = {
   purple: BRIGHT_PURPLE,
 };
 
-function decodeHtmlEntities(value = '') {
-  return String(value)
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
-}
-
 function stripHtml(value = '') {
-  return decodeHtmlEntities(String(value).replace(/<[^>]+>/g, '')).trim();
+  return parseTemplate(value).body.textContent.replace(/\u00a0/g, ' ').trim()
 }
 
 function extractCompleteDiv(markup, startIndex) {
@@ -222,9 +225,9 @@ function extractCompleteDiv(markup, startIndex) {
 }
 
 function stripPreviewRuntimeState(markup = '', preserveInlineStyles = false) {
-  return String(markup)
-    .replace(/\s+bis_skin_checked="[^"]*"/gi, '')
-    .replace(preserveInlineStyles ? /$^/g : /\sstyle="[^"]*"/gi, '')
+  const cleaned = String(markup).replace(/\s+bis_skin_checked="[^"]*"/gi, '')
+  const styled = preserveInlineStyles ? cleaned : cleaned.replace(/\sstyle="[^"]*"/gi, '')
+  return styled
     .replace(/\sclass="([^"]*)"/gi, (_, classValue) => {
       const cleanedClassValue = String(classValue)
         .split(/\s+/)

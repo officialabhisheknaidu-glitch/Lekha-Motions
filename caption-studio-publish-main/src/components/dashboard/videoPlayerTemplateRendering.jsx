@@ -1997,13 +1997,12 @@ export function cleanAppliedAdvancedSourceElement(element) {
   nodes.forEach((node) => {
     Array.from(node.attributes || []).forEach((attribute) => {
       const attrName = String(attribute.name || '');
-      const attrValue = String(attribute.value || '').trim().toLowerCase();
+
       if (
         /^bis_/i.test(attrName)
         || /^__processed_/i.test(attrName)
         || /^on/i.test(attrName)
-        || ((attrName === 'href' || attrName === 'src' || attrName === 'xlink:href')
-          && (attrValue.startsWith('javascript:') || attrValue.startsWith('data:text/html')))
+        || /^(?:href|src|srcset|srcdoc|xlink:href|action|formaction|poster)$/i.test(attrName)
       ) {
         node.removeAttribute(attribute.name);
       }

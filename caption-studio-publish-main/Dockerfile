@@ -9,8 +9,9 @@ ARG LEKHA_SERVICE_TARGET=render
 # Change this date (or pass the build arg) during the required weekly refresh;
 # it invalidates the update layer without starting a runtime updater daemon.
 FROM clamav/clamav-debian:stable AS clamav-signatures
-ARG CLAMAV_SIGNATURES_REFRESH=2026-10-21
+ARG CLAMAV_SIGNATURES_REFRESH=2026-12-19
 RUN test -n "$CLAMAV_SIGNATURES_REFRESH" \
+    && freshclam --version \
     && timeout 180 freshclam --stdout --datadir=/var/lib/clamav --user=root \
     && mkdir /prepared-db \
     && find /var/lib/clamav -maxdepth 1 -type f \( -name '*.cvd' -o -name '*.cld' \) -exec cp '{}' /prepared-db/ \;

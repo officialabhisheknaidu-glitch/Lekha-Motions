@@ -124,7 +124,11 @@ if (totalGzipKb > maxTotalGzipKb) {
 if ([...assetRefs].some((ref) => ref.includes("vendor-firebase"))) {
   failures.push("index.html loads the Firebase chunk up front; import it through src/lib/firebaseLoader.js")
 }
-if (html.includes("checkout.razorpay.com")) {
+const externalRefs = html.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/gi)
+if (Array.from(externalRefs).some(([, ref]) => {
+  try { return new URL(ref, "https://lekhacaptions.com").hostname === "checkout.razorpay.com" }
+  catch { return false }
+})) {
   failures.push("index.html loads the Razorpay checkout script up front; checkout loads it on demand")
 }
 
