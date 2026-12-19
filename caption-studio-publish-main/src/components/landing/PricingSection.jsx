@@ -17,8 +17,13 @@ const PENDING_PURCHASE_KEY = 'lekha.pendingPurchase'
 
 function savePendingPurchase(planId, billing, currency) {
   try {
+    // Persist only a choice from the public catalog across the sign-in redirect.
+    const selection = plans.find(plan => plan.id === planId)
+    if (!selection || !['monthly', 'yearly'].includes(billing)) return
     window.sessionStorage.setItem(PENDING_PURCHASE_KEY, JSON.stringify({
-      planId, billing, currency: currency === 'USD' ? 'USD' : 'INR',
+      planId: selection.id,
+      billing: billing === 'yearly' ? 'yearly' : 'monthly',
+      currency: currency === 'USD' ? 'USD' : 'INR',
     }))
   } catch {
     // Checkout still falls back to the normal post-signup pricing page.

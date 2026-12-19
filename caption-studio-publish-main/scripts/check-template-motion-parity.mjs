@@ -593,9 +593,8 @@ let basicCardMatch;
 while ((basicCardMatch = basicCardPattern.exec(advancedSource))) {
   const cardMarkup = extractCompleteTemplateDiv(advancedSource, basicCardMatch.index);
   if (!cardMarkup) fail('right basic template source card could not be extracted');
-  const name = cardMarkup.match(/<div class="btcard-name">([\s\S]*?)<\/div>/i)?.[1]
-    ?.replace(/<[^>]+>/g, '')
-    ?.trim() || 'unknown';
+  const name = cardMarkup.match(/<div class="btcard-name">([^<>]+)<\/div>/i)?.[1]?.trim()
+  if (!name) fail('right basic template must have a plain text name')
   const phaseCount = (cardMarkup.match(/class="[^"]*\bbt-cap-block\b/g) || []).length;
   basicCards.push({
     name,
