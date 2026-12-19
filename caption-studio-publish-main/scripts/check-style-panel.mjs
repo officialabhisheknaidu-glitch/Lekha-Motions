@@ -17,7 +17,8 @@ const server = await createServer({
     { find: '@', replacement: resolve('src') },
   ] },
   define: { 'import.meta.env.VITE_API_BASE_URL': '""', 'import.meta.env.VITE_LOCAL_API_RETRY_MS': '"0"' },
-  server: { host: '127.0.0.1', port: 4193, strictPort: true },
+  server: { host: '127.0.0.1', port: 4193, strictPort: true,
+    watch: { ignored: ['**/tmp/**', '**/test-artifacts/**'] } },
 })
 await server.listen()
 const browser = await puppeteer.launch({ headless: true, args: process.env.CI ? ['--no-sandbox'] : [] })
@@ -49,7 +50,7 @@ async function open(width, height, aspect, styleOverrides = {}) {
     else if (url.pathname === '/api/export') { page.exportPayloads.push(JSON.parse(request.postData())); return request.respond({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'probe: not rendering' }) }) }
     return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) })
   })
-  await page.goto('http://127.0.0.1:4193/e2e/fixtures/editor.html')
+  await page.goto('http://127.0.0.1:4193/robots.txt')
   await page.evaluate((v) => localStorage.setItem('captionEditorState', JSON.stringify(v)), { ...mkDraft(aspect), captionStyle: { ...mkDraft(aspect).captionStyle, ...styleOverrides } })
   await page.goto('http://127.0.0.1:4193/e2e/fixtures/editor.html?restoreSession=1')
   await page.waitForSelector('.lekha-video-frame [data-word-key="a-1"]', { timeout: 30000 })
@@ -66,10 +67,11 @@ const report = (name, ok, detail) => { if (!ok) failures += 1; console.log(`${ok
 const focusSlider = (page, label) => page.evaluate((l) => { const root = document.querySelector(`[aria-label="${l}"]`); const thumb = root?.matches('[role="slider"]') ? root : root?.querySelector('[role="slider"]'); thumb?.focus(); return !!thumb && document.activeElement === thumb }, label)
 const clickWord = async (page, i) => { const b = await page.evaluate((k) => { const n = document.querySelector(`.lekha-video-frame [data-word-key="a-${k}"]`).getBoundingClientRect(); return { x: n.left + n.width / 2, y: n.top + n.height / 2 } }, i); await page.mouse.click(b.x, b.y); await sleep(600) }
 const exportNow = async (page) => {
-  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^export$/i.test(b.textContent.trim()))?.click())
+  const trigger = await page.waitForFunction(() => [...document.querySelectorAll('button')]
+    .find(button => /^export$/i.test(button.textContent.trim()) && !button.disabled && button.getClientRects().length))
+  await trigger.asElement().click()
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('720p HD')), { timeout: 15000 })
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('720p HD')).click())
-  await page.waitForFunction(() => true, { timeout: 100 })
   for (let i = 0; i < 40 && !page.exportPayloads.length; i += 1) await sleep(250)
   return page.exportPayloads.at(-1)
 }
@@ -143,6 +145,8 @@ try {
   const tab = await tpl.evaluate(() => { const n = [...document.querySelectorAll('[data-word-popup-panel="true"] [role="tab"]')].find((x) => /style/i.test(x.textContent)); const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })
   await tpl.mouse.click(tab.x, tab.y); await sleep(300)
   await tpl.evaluate(() => document.querySelector('[aria-label="Word color #3b82f6"]').click()); await sleep(800)
+  await tpl.keyboard.press('Escape')
+  await tpl.waitForSelector('[data-word-popup-panel="true"]', { hidden: true })
   const tplPayload = await exportNow(tpl)
   const ws = tplPayload?.captions?.[0]?.word_styles || {}
   report(`recreated template ${tplPayload?.captions?.[0]?.template_id || '?'} exports the user word colour`, Object.values(ws).some((v) => v?.color === '#3b82f6'), JSON.stringify(ws))

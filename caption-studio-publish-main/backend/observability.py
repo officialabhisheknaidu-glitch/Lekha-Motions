@@ -8,11 +8,13 @@ import asyncio
 import json
 import math
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
+from dateutil.relativedelta import relativedelta
 from fastapi import Request
 from typing import Any, Dict, List, Optional
 
@@ -47,6 +49,41 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def _safe_fields(fields):
+    """Strip user material and credentials before structured logging."""
+    private = {"authorization", "cookie", "id_token", "token", "password", "email",
+               "uid", "user_id", "key", "api_key", "filename", "file", "body", "description",
+               "captions", "transcript", "payload", "url", "error", "traceback", "stack"}
+    def clean(value):
+        if isinstance(value, dict):
+            return _safe_fields(value)
+        if isinstance(value, (list, tuple)):
+            return [clean(item) for item in value]
+        if isinstance(value, str) and re.search(
+                r"(?i)(?:https?://|bearer\s|@|[?&](?:token|signature)=|eyJ[\w-]+\.)", value):
+            return "[redacted]"
+        return value
+    return {key: clean(value) for key, value in fields.items() if str(key).lower() not in private}
+
+
+def scrub_error_event(event, hint):
+    """Preserve error type and source locations, excluding request data and locals."""
+    safe = {key: event[key] for key in ("event_id", "timestamp", "platform", "level", "release",
+                                        "environment", "fingerprint") if key in event}
+    values = []
+    for error in (event.get("exception") or {}).get("values", []):
+        frames = [{key: frame.get(key) for key in ("module", "function", "lineno", "in_app")}
+                  for frame in (error.get("stacktrace") or {}).get("frames", [])]
+        values.append({"type": error.get("type"), "stacktrace": {"frames": frames}})
+    if values:
+        safe["exception"] = {"values": values}
+    else:
+        safe["message"] = "Operational alert"
+    if event.get("tags", {}).get("ops_alert"):
+        safe["tags"] = {"ops_alert": event["tags"]["ops_alert"]}
+    return safe
+
+
 def _json_log(level: str, event: str, **fields):
     record = {
         "timestamp": _utcnow().isoformat() + "Z",
@@ -55,7 +92,7 @@ def _json_log(level: str, event: str, **fields):
         "service": os.environ.get("SERVICE_ROLE", "api"),
         "environment": os.environ.get("APP_ENV", "unknown"),
         "release": os.environ.get("APP_RELEASE", ""),
-        **fields,
+        **_safe_fields(fields),
     }
     line = json.dumps(record, ensure_ascii=True, default=str)
     if level.lower() in ("error", "warning"):
@@ -139,7 +176,9 @@ def _urlopen_https_only(req, timeout: int = 5):
 
 
 def _retention_deadline(days: int) -> datetime:
-    return datetime.now(timezone.utc) + timedelta(days=max(1, int(days)))
+    now = datetime.now(timezone.utc)
+    # Audit and support records run to the calendar anniversary, including leap years.
+    return now + (relativedelta(years=1) if days == 365 else timedelta(days=max(1, int(days))))
 
 
 def _enqueue_telemetry(collection_name: str, payload: Dict[str, Any], retention_days: int):
@@ -241,7 +280,7 @@ def _request_id(request: Optional[Request]) -> str:
     if state_rid:
         return state_rid[:64]
     rid = request.headers.get("x-request-id")
-    return rid.strip()[:64] if rid else str(uuid.uuid4())[:8]
+    return rid.strip() if rid and re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", rid.strip()) else str(uuid.uuid4())[:8]
 
 
 def _log(rid: str, msg: str):
@@ -369,7 +408,8 @@ def _read_daily_analytics_counters(day_key: str) -> Dict[str, int]:
         try:
             redis_counters = app_state._redis_client.hgetall(f"analytics:daily:{day_key}") or {}
             if redis_counters:
-                counters = {key: int(value) for key, value in redis_counters.items()}
+                counters = {key.decode() if isinstance(key, bytes) else key: int(value)
+                            for key, value in redis_counters.items()}
         except Exception:
             pass
     return counters

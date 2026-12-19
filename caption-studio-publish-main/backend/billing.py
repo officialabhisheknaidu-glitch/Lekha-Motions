@@ -40,16 +40,16 @@ except ImportError:  # Direct execution from backend/ remains supported.
 
 router = APIRouter()
 
-def _resolve_plan_from_amount_currency(amount_minor: int, currency: str) -> Optional[str]:
-    c = (currency or "INR").upper()
-    for plan_key, p in settings.PLAN_PRICING.items():
-        if p.get("is_free"):
-            continue
-        if c == "USD" and amount_minor == p.get("usd_cents"):
-            return plan_key
-        if c == "INR" and amount_minor == p.get("inr_paise"):
-            return plan_key
-    return None
+def _capture_fields(entity: Dict[str, Any]):
+    """Require a stable ledger key and actual provider totals on every grant path."""
+    payment_id = entity.get("id")
+    amount = entity.get("amount")
+    currency = entity.get("currency")
+    if (not isinstance(payment_id, str) or not payment_id.strip() or payment_id != payment_id.strip()
+            or "/" in payment_id or type(amount) is not int or amount <= 0
+            or not isinstance(currency, str) or currency.upper() not in {"INR", "USD"}):
+        raise HTTPException(status_code=400, detail="Incomplete payment capture. Check the provider record.")
+    return payment_id, amount, currency.upper()
 
 
 def _topup_timestamp_epoch(value: Any) -> Optional[float]:
@@ -201,9 +201,11 @@ def _fetch_bound_order_context(order_id: str, amount_minor: int, currency: str) 
     except Exception as e:
         raise HTTPException(status_code=502, detail="Unable to verify payment order with Razorpay") from e
 
-    order_amount = int(order.get("amount", 0) or 0)
+    if not isinstance(order, dict) or order.get("id") != order_id:
+        raise HTTPException(status_code=502, detail="Unable to confirm the payment order identity.")
+    order_amount = order.get("amount")
     order_currency = str(order.get("currency") or "").upper()
-    if order_amount != int(amount_minor or 0) or order_currency != str(currency or "").upper():
+    if type(order_amount) is not int or order_amount != amount_minor or order_currency != str(currency or "").upper():
         raise HTTPException(status_code=400, detail="Payment order amount does not match the captured payment.")
 
     notes = order.get("notes") or {}
@@ -291,12 +293,11 @@ def reconcile_payments_once(
     for doc in docs:
         row = doc.to_dict() or {}
         summary["scanned"] += 1
-        payment_id = (row.get("payment_id") or "").strip()
-        order_id = (row.get("order_id") or "").strip()
-        amount_minor = int(row.get("amount", 0) or 0)
-        currency = (row.get("currency") or "INR").upper()
+        payment_id = row.get("payment_id")
+        order_id = str(row.get("order_id") or "").strip()
 
         try:
+            payment_id, amount_minor, currency = _capture_fields({**row, "id": payment_id})
             order_context = _fetch_bound_order_context(order_id, amount_minor, currency)
         except HTTPException as e:
             summary["errors"] += 1
@@ -318,8 +319,6 @@ def reconcile_payments_once(
             doc.reference.update({"notes": order_context})
         except Exception as e:
             observability._json_log("warning", "payment_reconcile_context_persist_failed", webhook_doc=doc.id, error=str(e))
-        if not payment_id:
-            payment_id = f"reconcile_{doc.id}"
 
         try:
             result = _apply_successful_payment(
@@ -515,6 +514,7 @@ def _grant_payment_transactionally(
             "credits_added": credits_to_add,
             "billing_cycle_end": cycle_end,
             "type": "subscription",
+            "previous_plan": bool(latest_order or user_data.get("billing_cycle_start")),
         }
 
     return _grant(db.transaction())
@@ -573,6 +573,10 @@ def _apply_successful_payment(
         order_id, amount_minor, currency, source, org_id, topup_reservation_id, order_created_at,
     )
     if not result.get("duplicate"):
+        if result.get("type") == "topup":
+            observability._track_event("topup_purchase", {})
+        elif result.get("previous_plan"):
+            observability._track_event("repeat_plan_purchase", {})
         observability._track_event("payment_success", {
             "plan_id": plan_id,
             "currency": (currency or "INR").upper(),

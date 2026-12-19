@@ -48,7 +48,8 @@ async function open(width, height, aspect, styleOverrides = {}) {
     else if (url.pathname === '/api/export') { page.exportPayloads.push(JSON.parse(request.postData())); return request.respond({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'probe: not rendering' }) }) }
     return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) })
   })
-  await page.goto('http://127.0.0.1:4194/e2e/fixtures/editor.html')
+  // Seed on an inert same-origin page. A running editor can autosave on unload.
+  await page.goto('http://127.0.0.1:4194/robots.txt')
   await page.evaluate((v) => localStorage.setItem('captionEditorState', JSON.stringify(v)), { ...mkDraft(aspect), captionStyle: { ...mkDraft(aspect).captionStyle, ...styleOverrides } })
   await page.goto('http://127.0.0.1:4194/e2e/fixtures/editor.html?restoreSession=1')
   await page.waitForSelector('.lekha-video-frame [data-word-key="a-1"]', { timeout: 30000 })

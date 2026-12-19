@@ -543,15 +543,15 @@ export default function HeroCinematic() {
         </div>
 
         <div className="relative z-10 mx-auto flex max-w-[64rem] flex-col items-center pt-6 text-center">
-          <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="text-[2rem] font-semibold leading-[0.96] tracking-[-0.06em] text-white min-[420px]:text-[2.35rem] sm:text-[4.45rem] lg:text-[5rem]">
-            <span className="block whitespace-nowrap">Professional Captions in</span>
+          <motion.h1 initial={false} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="text-[2rem] font-semibold leading-[0.96] tracking-[-0.06em] text-white min-[420px]:text-[2.35rem] sm:text-[4.45rem] lg:text-[5rem]">
+            <span className="block whitespace-nowrap">Professional Captions in</span>{' '}
             <span className="landing-highlight landing-highlight-lime mt-5 inline-flex items-center rounded-[0.35rem] border border-current px-4 py-1.5 shadow-[0_0_0_1px_rgba(183,242,122,0.2)] sm:mt-6">
               <RollingHeroLanguage languageIndex={languageIndex} />
             </span>
           </motion.h1>
 
           <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }} className="landing-hero-subtext mt-6 max-w-[35rem] text-base leading-8 text-white/72">
-            Explore transcription choices across languages and writing systems around the world. Professional captions at <span className="landing-hero-subtext-highlight font-serif italic text-white/92">creator-friendly</span> pricing.
+            Add animated subtitles to Reels, Shorts and longer videos. Edit each word, adjust timing and <span className="landing-hero-subtext-highlight font-serif italic text-white/92">export</span> a captioned video, SRT file or WebVTT file.
           </motion.p>
 
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }} className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">

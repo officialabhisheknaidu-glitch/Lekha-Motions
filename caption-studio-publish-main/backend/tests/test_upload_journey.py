@@ -510,6 +510,26 @@ class SharedTranscriptCacheTests(unittest.TestCase):
         row = self.db.collections[main.settings.TRANSCRIPTION_CACHE_COLLECTION]["abc123"]
         self.assertIn("expire_at", row)
 
+    def test_local_cache_does_not_extend_shared_deadline(self):
+        deadline = datetime.now(timezone.utc) + timedelta(minutes=1)
+        self.db.collection(main.settings.TRANSCRIPTION_CACHE_COLLECTION).document("abc123").set({
+            "payload": '{"success": true}', "expire_at": deadline,
+        })
+        with patch.object(main.firebase_admin_setup, "get_db", return_value=self.db):
+            self.assertEqual(main.media_records._read_transcription_cache(self.path), {"success": True})
+            with patch.object(main.media_records.time, "time", return_value=deadline.timestamp()):
+                self.assertIsNone(main.media_records._read_transcription_cache(self.path))
+
+    def test_local_only_cache_expires_and_legacy_files_are_ignored(self):
+        with patch.object(main.firebase_admin_setup, "get_db", return_value=None):
+            with open(self.path, "w") as scratch:
+                scratch.write('{"success":true}')
+            self.assertIsNone(main.media_records._read_transcription_cache(self.path))
+            main.media_records._write_transcription_cache(self.path, self.result)
+            self.assertEqual(main.media_records._read_transcription_cache(self.path), self.result)
+            with patch.object(main.media_records.time, "time", return_value=os.path.getmtime(self.path) + 86401):
+                self.assertIsNone(main.media_records._read_transcription_cache(self.path))
+
     def test_expired_shared_transcript_is_ignored(self):
         self.db.collection(main.settings.TRANSCRIPTION_CACHE_COLLECTION).document("abc123").set({
             "payload": '{"success": true, "captions": []}',

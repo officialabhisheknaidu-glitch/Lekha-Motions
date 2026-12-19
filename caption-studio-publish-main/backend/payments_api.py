@@ -13,6 +13,7 @@ import secrets
 import time
 import uuid
 
+import requests
 from fastapi import APIRouter, HTTPException, Request, Response
 
 try:
@@ -41,6 +42,15 @@ except ImportError:  # Direct execution from backend/ remains supported.
     import billing
 
 
+class PaymentSession(requests.Session):
+    """Bound connection and read waits when the SDK omits its timeout."""
+
+    def request(self, method, url, **kwargs):
+        if kwargs.get("timeout") is None:
+            kwargs["timeout"] = (5, 20)
+        return super().request(method, url, **kwargs)
+
+
 router = APIRouter()
 CreateOrderRequest = api_models.CreateOrderRequest
 VerifyPaymentRequest = api_models.VerifyPaymentRequest
@@ -55,6 +65,7 @@ def create_order(req: CreateOrderRequest, request: Request, response: Response):
     if not decoded_token:
         raise HTTPException(status_code=401, detail="Invalid Authentication Token")
     uid = decoded_token.get("uid", "")
+    request_security.assert_adult_account(uid)
     request_security._assert_tenant_access(uid, decoded_token, req.org_id)
     # Check the durable operator switch before contacting Razorpay. This makes
     # emergency payment shutdown immediate and guarantees no order is created.
@@ -65,7 +76,7 @@ def create_order(req: CreateOrderRequest, request: Request, response: Response):
         request_guards._apply_rate_headers(response, settings.PAYMENT_RATE_LIMIT, remaining, retry_after)
         if not allowed:
             raise HTTPException(status_code=429, detail="Too many payment requests. Please wait before trying again.")
-    pay_idem_key = request_guards._require_payment_idempotency(uid, req.idempotency_key or request.headers.get("x-idempotency-key", ""), "create_order")
+    pay_idem_key = request_guards._require_payment_idempotency(uid, req.idempotency_key or request.headers.get("idempotency-key") or request.headers.get("x-idempotency-key", ""), "create_order")
     cached_payment = request_guards._payment_idem_get(pay_idem_key)
     if cached_payment and cached_payment.get("status") == "completed":
         return {**cached_payment["payload"], "idempotent_replay": True}
@@ -167,6 +178,16 @@ def create_order(req: CreateOrderRequest, request: Request, response: Response):
     request_guards._payment_idem_set(pay_idem_key, {"status": "completed", "ts": time.time(), "payload": payload})
     return payload
 
+def _verified_replay(record, req: VerifyPaymentRequest):
+    payload = record["payload"]
+    payment_id = (payload.get("conversion_receipt") or {}).get("transaction_id")
+    if (payment_id != req.razorpay_payment_id
+            or record.get("order_id") != req.razorpay_order_id
+            or (req.plan_id and req.plan_id != record.get("plan_id"))):
+        raise HTTPException(status_code=409, detail="This verification key belongs to a different purchase.")
+    return {**payload, "idempotent_replay": True}
+
+
 @router.post("/api/verify-payment")
 def verify_payment(req: VerifyPaymentRequest, request: Request, response: Response):
     if not optional_deps.RAZORPAY_AVAILABLE or app_state.rzp_client is None:
@@ -184,10 +205,10 @@ def verify_payment(req: VerifyPaymentRequest, request: Request, response: Respon
         request_guards._apply_rate_headers(response, settings.PAYMENT_RATE_LIMIT, remaining, retry_after)
         if not allowed:
             raise HTTPException(status_code=429, detail="Too many payment requests. Please wait before trying again.")
-    pay_idem_key = request_guards._require_payment_idempotency(uid, req.idempotency_key or request.headers.get("x-idempotency-key", ""), "verify_payment")
+    pay_idem_key = request_guards._require_payment_idempotency(uid, req.idempotency_key or request.headers.get("idempotency-key") or request.headers.get("x-idempotency-key", ""), "verify_payment")
     cached_payment = request_guards._payment_idem_get(pay_idem_key)
     if cached_payment and cached_payment.get("status") == "completed":
-        return {**cached_payment["payload"], "idempotent_replay": True}
+        return _verified_replay(cached_payment, req)
     observability._audit_action("verify_payment_attempt", uid, {"plan_id": req.plan_id, "order_id": req.razorpay_order_id})
 
     # Verify Signature
@@ -200,111 +221,67 @@ def verify_payment(req: VerifyPaymentRequest, request: Request, response: Respon
         app_state.rzp_client.utility.verify_payment_signature(params_dict)
     except Exception as e:
         raise HTTPException(status_code=400, detail="Payment verification failed")
-    # Resolve plan from echoed plan_id, then prove the live Razorpay payment/order
-    # actually match that plan before granting credits.
-    plan_config = settings.PLAN_PRICING.get(req.plan_id) if req.plan_id else None
-    currency_paid = "INR"
-    amount_paid_minor = plan_config.get("inr_paise", 0) if plan_config else 0
 
     try:
         payment_live = app_state.rzp_client.payment.fetch(req.razorpay_payment_id)
-        currency_paid = payment_live.get('currency', currency_paid)
-        amount_paid_minor = payment_live.get('amount', amount_paid_minor)
     except Exception as e:
         raise HTTPException(status_code=502, detail="Unable to verify payment with Razorpay") from e
 
-    payment_order_id = (payment_live.get("order_id") or "").strip()
-    if payment_order_id != req.razorpay_order_id:
-        observability._json_log(
-            "warning",
-            "payment_order_mismatch",
-            uid=uid,
-            submitted_order_id=req.razorpay_order_id,
-            live_order_id=payment_order_id,
-            payment_id=req.razorpay_payment_id,
-        )
+    if not isinstance(payment_live, dict) or payment_live.get("id") != req.razorpay_payment_id:
+        raise HTTPException(status_code=502, detail="Unable to confirm the payment identity.")
+    payment_id, amount_paid_minor, currency_paid = billing._capture_fields(payment_live)
+    if payment_live.get("order_id") != req.razorpay_order_id:
+        observability._json_log("warning", "payment_order_mismatch", uid=uid, payment_id=payment_id)
         raise HTTPException(status_code=400, detail="Payment does not match the submitted order.")
-
-    payment_status = (payment_live.get("status") or "").lower()
-    if payment_status != "captured":
-        observability._json_log(
-            "warning",
-            "payment_not_captured",
-            uid=uid,
-            order_id=req.razorpay_order_id,
-            payment_id=req.razorpay_payment_id,
-            status=payment_status,
-        )
+    if payment_live.get("status") != "captured":
+        observability._json_log("warning", "payment_not_captured", uid=uid, payment_id=payment_id)
         raise HTTPException(status_code=400, detail="Payment is not captured yet.")
 
-    try:
-        order_live = app_state.rzp_client.order.fetch(req.razorpay_order_id)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail="Unable to verify payment order with Razorpay") from e
-
-    order_amount = int(order_live.get("amount", 0) or 0)
-    order_currency = (order_live.get("currency") or "").upper()
-    if order_amount != int(amount_paid_minor or 0) or order_currency != (currency_paid or "").upper():
-        observability._json_log(
-            "warning",
-            "payment_order_amount_mismatch",
-            uid=uid,
-            order_id=req.razorpay_order_id,
-            payment_id=req.razorpay_payment_id,
-            order_amount=order_amount,
-            payment_amount=int(amount_paid_minor or 0),
-            order_currency=order_currency,
-            payment_currency=currency_paid,
-        )
-        raise HTTPException(status_code=400, detail="Payment order amount does not match the captured payment.")
-
-    order_notes = order_live.get("notes") or {}
-    if not isinstance(order_notes, dict):
-        order_notes = {}
-    order_uid = (order_notes.get("uid") or "").strip()
-    order_plan_id = (order_notes.get("plan_id") or "").strip()
-    if not order_uid or order_uid != uid:
+    # Webhook delivery, browser verification and reconciliation must all use
+    # the same original order. Several plans can have the same price.
+    order = billing._fetch_bound_order_context(req.razorpay_order_id, amount_paid_minor, currency_paid)
+    if order["uid"] != uid:
         raise HTTPException(status_code=403, detail="Payment order belongs to a different user.")
-    if not order_plan_id:
-        raise HTTPException(status_code=400, detail="Payment order is missing its plan binding.")
-    if req.plan_id and order_plan_id != req.plan_id:
+    if req.plan_id and order["plan_id"] != req.plan_id:
         raise HTTPException(status_code=400, detail="Payment order does not match the selected plan.")
-
-    if not req.plan_id and order_plan_id:
-        req.plan_id = order_plan_id
-        plan_config = settings.PLAN_PRICING.get(req.plan_id)
-    if not plan_config:
-        req.plan_id = billing._resolve_plan_from_amount_currency(int(amount_paid_minor or 0), currency_paid) or ""
-        plan_config = settings.PLAN_PRICING.get(req.plan_id)
-    if not plan_config:
-        raise HTTPException(status_code=400, detail="Unable to resolve purchased plan")
+    if req.org_id and req.org_id != order["org_id"]:
+        raise HTTPException(status_code=400, detail="Payment order does not match the selected workspace.")
 
     if not request_guards._payment_idem_claim(pay_idem_key):
         concurrent = request_guards._payment_idem_get(pay_idem_key)
         if concurrent and concurrent.get("status") == "completed":
-            return {**concurrent["payload"], "idempotent_replay": True}
+            return _verified_replay(concurrent, req)
         raise HTTPException(status_code=409, detail="Payment verification with this idempotency key is already in progress.")
 
-    payload = billing._apply_successful_payment(
-        uid=uid,
-        plan_id=req.plan_id,
-        payment_id=req.razorpay_payment_id,
-        order_id=req.razorpay_order_id,
-        amount_minor=int(amount_paid_minor or 0),
-        currency=currency_paid,
-        source="client_verify",
-        org_id=req.org_id or request_security._tenant_id_from_token(decoded_token),
-        topup_reservation_id=str(order_notes.get("topup_reservation_id") or "").strip(),
-        order_amount_validated=True,
-        order_created_at=int(order_live.get("created_at") or 0),
-    )
+    try:
+        payload = billing._apply_successful_payment(
+            uid=uid,
+            plan_id=order["plan_id"],
+            payment_id=payment_id,
+            order_id=req.razorpay_order_id,
+            amount_minor=amount_paid_minor,
+            currency=currency_paid,
+            source="client_verify",
+            org_id=order["org_id"],
+            topup_reservation_id=order["topup_reservation_id"],
+            order_amount_validated=True,
+            order_created_at=order["order_created_at"],
+        )
+    except Exception:
+        # A failed grant must be retryable. The transactional payment ledger
+        # still deduplicates a retry if the first commit actually succeeded.
+        request_guards._payment_idem_delete(pay_idem_key)
+        raise
     if payload.get("success"):
         payload["conversion_receipt"] = {
             "transaction_id": req.razorpay_payment_id,
             "value": int(amount_paid_minor or 0) / 100,
             "currency": currency_paid,
         }
-    request_guards._payment_idem_set(pay_idem_key, {"status": "completed", "ts": time.time(), "payload": payload})
+    request_guards._payment_idem_set(pay_idem_key, {
+        "status": "completed", "ts": time.time(), "payload": payload,
+        "order_id": req.razorpay_order_id, "plan_id": order["plan_id"],
+    })
     return payload
 
 @router.post("/api/razorpay-webhook")
@@ -338,14 +315,23 @@ def _handle_razorpay_webhook(body_bytes: bytes, signature: str):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid webhook payload")
 
-    event = payload.get("event", "")
-    payment_entity = ((payload.get("payload") or {}).get("payment") or {}).get("entity") or {}
-    refund_entity = ((payload.get("payload") or {}).get("refund") or {}).get("entity") or {}
+    try:
+        event = payload.get("event", "")
+        payment_entity = ((payload.get("payload") or {}).get("payment") or {}).get("entity") or {}
+        refund_entity = ((payload.get("payload") or {}).get("refund") or {}).get("entity") or {}
+    except AttributeError as error:
+        raise HTTPException(status_code=400, detail="Invalid webhook payload") from error
+    if not isinstance(payment_entity, dict) or not isinstance(refund_entity, dict):
+        raise HTTPException(status_code=400, detail="Invalid webhook entity")
     payment_id = payment_entity.get("id", "")
     order_id = payment_entity.get("order_id", "")
-    amount_minor = int(payment_entity.get("amount", 0) or 0)
-    currency = (payment_entity.get("currency", "INR") or "INR").upper()
+    amount_minor = payment_entity.get("amount", 0)
+    currency = str(payment_entity.get("currency") or "").upper()
     status = payment_entity.get("status", "")
+    if event == "payment.captured":
+        payment_id, amount_minor, currency = billing._capture_fields(payment_entity)
+        if status != "captured":
+            raise HTTPException(status_code=400, detail="Invalid capture status.")
     notes = payment_entity.get("notes") or {}
 
     db = firebase_admin_setup.get_db()
@@ -431,7 +417,7 @@ def _handle_razorpay_webhook(body_bytes: bytes, signature: str):
     result = billing._apply_successful_payment(
         uid=uid,
         plan_id=plan_id,
-        payment_id=payment_id or f"webhook_{uuid.uuid4().hex[:12]}",
+        payment_id=payment_id,
         order_id=order_id or "",
         amount_minor=amount_minor,
         currency=currency,

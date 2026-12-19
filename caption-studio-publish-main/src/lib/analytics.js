@@ -1,11 +1,12 @@
 import { apiRequest } from "@/lib/apiClient"
+import { getAnalyticsConsent, onAnalyticsConsentChange, PENDING_ANALYTICS_KEY } from '@/lib/analyticsConsent'
 import { featureFlags } from "@/lib/featureFlags"
 import { getLoadedFirebase } from "@/lib/firebaseLoader"
 
 // True once a protected request has started App Check (never starts it here).
 const appCheckStarted = () => Boolean(getLoadedFirebase()?.appCheck)
 
-const PENDING_ANALYTICS_KEY = "lekha.pendingAnalytics.v1"
+const optedIn = () => featureFlags.analyticsDepth && getAnalyticsConsent() === 'granted'
 const MAX_PENDING_ANALYTICS_EVENTS = 25
 let flushPromise = null
 
@@ -20,7 +21,7 @@ function readPendingAnalytics() {
 }
 
 function writePendingAnalytics(events) {
-  if (typeof localStorage === "undefined") return
+  if (!optedIn() || typeof localStorage === "undefined") return
   try {
     localStorage.setItem(PENDING_ANALYTICS_KEY, JSON.stringify(events.slice(-MAX_PENDING_ANALYTICS_EVENTS)))
   } catch {
@@ -29,15 +30,26 @@ function writePendingAnalytics(events) {
 }
 
 async function sendAnalyticsEvent(item) {
-  await apiRequest("/api/analytics/track", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(item),
+  if (!optedIn()) return
+  // App Check and retries can outlive the visitor's permission.
+  const controller = new AbortController()
+  const stop = onAnalyticsConsentChange(choice => {
+    if (choice !== 'granted') controller.abort()
   })
+  try {
+    await apiRequest("/api/analytics/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(item),
+      signal: controller.signal,
+    })
+  } finally {
+    stop()
+  }
 }
 
 async function flushPendingAnalytics() {
-  if (!appCheckStarted()) return
+  if (!optedIn() || !appCheckStarted()) return
   if (flushPromise) return flushPromise
   flushPromise = (async () => {
     const pending = readPendingAnalytics()
@@ -61,7 +73,7 @@ async function flushPendingAnalytics() {
 export async function trackAnalytics(event, payload = {}) {
   // Optional telemetry must not start browser attestation for public readers.
   // A protected application request initializes App Check when it is needed.
-  if (!featureFlags.analyticsDepth || !appCheckStarted()) return
+  if (!optedIn() || !appCheckStarted()) return
   const item = { event, payload, queuedAt: new Date().toISOString() }
   try {
     await flushPendingAnalytics()

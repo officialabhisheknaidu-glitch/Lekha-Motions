@@ -1,3 +1,4 @@
+import { deletionNotice } from '@/lib/business'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -19,6 +20,8 @@ import {
   WalletCards
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import PrivacyNominees from '@/components/PrivacyNominees'
+import ShareLekha from '@/components/ShareLekha'
 import PricingModal from '@/components/dashboard/PricingModal'
 import { useAuth } from '@/lib/AuthContext'
 import { toDateSafe } from '@/lib/subscription'
@@ -59,7 +62,7 @@ const PLAN_LIMITS = {
 }
 
 export default function UserAccount() {
-  const { currentUser, userData, logout } = useAuth()
+  const { currentUser, userData, logout, refreshUserData } = useAuth()
   const navigate = useNavigate()
   const [isPricingModalOpen, setIsPricingModalOpen] = useState(false)
   const [isRenewalModalOpen, setIsRenewalModalOpen] = useState(false)
@@ -169,6 +172,19 @@ export default function UserAccount() {
   React.useEffect(() => {
     refreshWorkspaces().catch(error => console.error('Could not load workspaces:', error))
   }, [refreshWorkspaces])
+
+  const pendingAction = React.useRef(false)
+  const performWorkspaceAction = async action => {
+    if (pendingAction.current) return
+    pendingAction.current = true
+    try {
+      await action()
+    } catch (error) {
+      setWorkspaceMessage(error.message)
+    } finally {
+      pendingAction.current = false
+    }
+  }
 
   const createWorkspace = async () => {
     if (!workspaceName.trim() || !currentUser) return
@@ -386,7 +402,7 @@ export default function UserAccount() {
           <p className="text-lg font-semibold">Sign in required</p>
           <p className="text-sm text-gray-500 mt-1">Please sign in to view your Lekha Captions account.</p>
         </div>
-        <Link to="/login">
+        <Link to={'/login?returnTo=' + encodeURIComponent('/UserAccount' + window.location.hash)}>
           <Button className="bg-white hover:bg-gray-100 text-black font-semibold rounded-xl px-6">Sign In</Button>
         </Link>
       </div>
@@ -476,7 +492,7 @@ export default function UserAccount() {
               placeholder="Workspace name"
               className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black px-4 py-2 text-sm outline-none focus:border-white/30"
             />
-            <Button type="button" onClick={() => createWorkspace().catch(error => setWorkspaceMessage(error.message))}>
+            <Button type="button" onClick={() => performWorkspaceAction(createWorkspace)}>
               Create workspace
             </Button>
           </div>
@@ -508,7 +524,7 @@ export default function UserAccount() {
                         placeholder="teammate@example.com"
                         className="min-w-0 rounded-xl border border-white/10 bg-black px-3 py-2 text-xs outline-none focus:border-white/30"
                       />
-                      <Button type="button" variant="outline" onClick={() => inviteWorkspaceMember(workspace.workspace_id).catch(error => setWorkspaceMessage(error.message))}>
+                      <Button type="button" variant="outline" onClick={() => performWorkspaceAction(() => inviteWorkspaceMember(workspace.workspace_id))}>
                         Invite
                       </Button>
                     </div>
@@ -581,7 +597,7 @@ export default function UserAccount() {
                 <div className="flex justify-between items-end mb-2">
                   <div>
                     <p className="text-sm font-semibold">Export credits</p>
-                    <p className="text-xs text-gray-500">Credits reset with your billing cycle.</p>
+                    <p className="text-xs text-gray-400">{isFreePlan ? 'Free credits do not renew.' : 'Unused credits expire with your plan. No automatic charges.'}</p>
                   </div>
                   <p className="text-sm font-bold">{creditsRemaining} / {totalCredits}</p>
                 </div>
@@ -593,6 +609,12 @@ export default function UserAccount() {
                 </div>
               </div>
 
+              <div className="mt-5 rounded-2xl bg-white/[0.04] p-4 text-sm leading-6 text-gray-300">
+                <h3 className="font-semibold text-white">Keep a copy of your video</h3>
+                <p>We schedule the original for deletion after 6 hours. A processing job can extend this to 24 hours from upload.</p>
+                <p>Download new MP4s within {planCatalog[planId]?.export_retention_hours ?? planCatalog.free.export_retention_hours} hours on this plan.
+                  Saved captions stay separate. You may need to select the original video again.</p>
+              </div>
               <div className="grid grid-cols-2 gap-3 mt-5">
                 <div className="rounded-2xl bg-white/[0.04] border border-white/8 p-4">
                   <p className="text-xs text-gray-500">Billing status</p>
@@ -617,7 +639,7 @@ export default function UserAccount() {
                 >
                   <Sparkles className="w-5 h-5 text-[#f5a623]" />
                   <div>
-                    <p className="text-sm font-bold">Compare plans</p>
+                    <p className="text-sm font-bold">{!isFreePlan && daysLeft <= 3 ? 'Review renewal options' : 'Compare plans'}</p>
                     <p className="text-xs text-gray-500">Unlock more exports and 4K quality.</p>
                   </div>
                 </button>
@@ -631,6 +653,7 @@ export default function UserAccount() {
                     <p className="text-xs text-gray-500">Continue your current caption project.</p>
                   </div>
                 </button>
+                <ShareLekha />
               </div>
             </div>
           </div>
@@ -640,6 +663,9 @@ export default function UserAccount() {
               <div>
                 <p className="text-xs uppercase tracking-[0.24em] text-gray-500 font-bold">Billing History</p>
                 <h2 className="text-xl font-black mt-1">Payments and receipts</h2>
+                <p className="mt-2 text-sm text-gray-300">Receipts confirm payment.{' '}
+                  <Link to="/helpandsupport?topic=invoice" className="text-[#f5a623] underline">Request a tax invoice</Link>
+                </p>
               </div>
               <ReceiptText className="w-6 h-6 text-gray-500" />
             </div>
@@ -725,14 +751,18 @@ export default function UserAccount() {
           </div>
         </section>
 
+        {currentUser && userData && (
+          <PrivacyNominees key={currentUser.uid} user={currentUser} initial={userData.privacy_nominees} refresh={refreshUserData} />
+        )}
+
         <section className="mt-5 rounded-3xl border border-red-500/20 bg-red-500/[0.04] p-5 sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.24em] text-red-300">Danger Zone</p>
               <h2 className="mt-2 text-xl font-black">Delete account and media</h2>
               <p className="mt-1 max-w-2xl text-sm text-gray-400">
-                Permanently remove your account, uploaded source files, exports, and account data. Payment records may
-                be retained only where legally required.
+                {deletionNotice}{' '}
+                <a href="/privacypolicy" target="_blank" rel="noopener noreferrer" className="underline">Read the Privacy Policy</a>
               </p>
             </div>
             <Button
@@ -787,7 +817,7 @@ export default function UserAccount() {
             </div>
             <h3 id="delete-account-title" className="text-xl font-bold">Permanently delete your account?</h3>
             <p className="mt-2 text-sm leading-6 text-gray-400">
-              This cannot be undone. Type <span className="font-bold text-white">DELETE</span> to confirm.
+              {deletionNotice} Type <span className="font-bold text-white">DELETE</span> to confirm.
             </p>
             <label className="mt-5 block text-sm font-semibold text-gray-300" htmlFor="delete-account-confirmation">
               Confirmation

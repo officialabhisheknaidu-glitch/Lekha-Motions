@@ -77,7 +77,7 @@ export default function FinalCtaKaraoke() {
             <div className="relative flex min-h-[20rem] flex-col justify-between bg-[linear-gradient(180deg,rgba(40,28,8,0.16),transparent_36%)] px-8 py-8 sm:px-12 sm:py-10">
               <div className="flex flex-1 items-center justify-center">
                 <div className="landing-cta-caption rounded-[0.55rem] border border-white/[0.14] bg-black/30 px-6 py-3 text-center text-xl font-semibold text-white shadow-[0_16px_40px_-30px_rgba(0,0,0,0.95)] sm:text-2xl">
-                  Your video, in every language.
+                  Your words, on screen.
                 </div>
               </div>
 

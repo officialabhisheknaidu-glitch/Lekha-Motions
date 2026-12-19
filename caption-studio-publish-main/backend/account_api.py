@@ -5,14 +5,15 @@ place and every caller sees it.
 """
 
 import hashlib
+import re
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from dateutil.relativedelta import relativedelta
 from firebase_admin import auth as firebase_auth
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -65,6 +66,7 @@ def redeem_promo(req: RedeemPromoRequest, request: Request, response: Response):
     if not decoded:
         raise HTTPException(status_code=401, detail="Unauthorized")
     uid = decoded.get('uid')
+    request_security.assert_adult_account(uid)
 
     db = firebase_admin_setup.get_db()
     if not db:
@@ -132,7 +134,8 @@ class DeleteFileRequest(BaseModel):
 class AccountDataRequest(BaseModel):
     id_token: str = Field(min_length=1, max_length=8_192)
     org_id: str = Field(default="", max_length=128)
-    consent_granted: bool = False
+    consent_granted: StrictBool = False
+    adult_confirmed: StrictBool = False
     terms_version: str = Field(default="", max_length=40, pattern=r"^[0-9A-Za-z._-]*$")
     privacy_version: str = Field(default="", max_length=40, pattern=r"^[0-9A-Za-z._-]*$")
 
@@ -187,7 +190,7 @@ def _delete_user_document_tree(db, user_ref):
     for collection_name in (
         "payments", "export_usage", "drafts", "draft_revisions",
         "transcription_jobs", "operation_locks", "workspace_memberships",
-        "api_key_index",
+        "api_key_index", "consents",
     ):
         child_ref = user_ref.collection(collection_name)
         while True:
@@ -316,7 +319,6 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
     uid = (decoded_token.get("uid") or "").strip()
     if not uid:
         raise HTTPException(status_code=401, detail="Auth required")
-    request_security._assert_tenant_access(uid, decoded_token, req.org_id)
     db = firebase_admin_setup.get_db()
     if not db:
         raise HTTPException(status_code=503, detail="Database unavailable")
@@ -325,7 +327,8 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
     user_ref = db.collection("users").document(uid)
     # Existing accounts keep working while sign-ups are paused; only the first
     # bootstrap of a brand-new account is blocked.
-    if not user_ref.get().exists:
+    prior = user_ref.get()
+    if not prior.exists:
         operator_controls._assert_service_available("pause_signups")
         client_ip = request_guards._client_rate_key(request)
         for rate_key, rate_limit in (
@@ -350,6 +353,15 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
                 "code": email_policy.REJECTION_CODE,
                 "message": rejection,
             })
+    if req.consent_granted or req.adult_confirmed:
+        request_security.require_adult_declaration({
+            "adult_confirmed": req.adult_confirmed and req.consent_granted,
+            "accepted_terms_version": req.terms_version,
+            "accepted_privacy_version": req.privacy_version,
+        })
+    else:
+        request_security.require_adult_declaration((prior.to_dict() or {}) if prior.exists else {})
+    request_security._assert_tenant_access(uid, decoded_token, req.org_id)
     safe_profile = {
         "uid": uid,
         "org_id": request_security._tenant_id_from_token(decoded_token),
@@ -429,13 +441,12 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
             observability._audit_action("account_bootstrap_repaired_free_entitlement", uid, repair_result)
 
     if req.consent_granted:
-        if not req.terms_version or not req.privacy_version:
-            raise HTTPException(status_code=400, detail="Consent document versions are required")
         consent_key = hashlib.sha256(
             f"{uid}:{req.terms_version}:{req.privacy_version}:grant".encode("utf-8")
         ).hexdigest()
         consent_payload = {
             "action": "grant",
+            "adult_confirmed": True,
             "terms_version": req.terms_version,
             "privacy_version": req.privacy_version,
             "captured_at": datetime.now(timezone.utc),
@@ -447,11 +458,12 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
             user_ref.collection("consents").document(consent_key).create(consent_payload)
         except AlreadyExists:
             pass
-        user_ref.set({
+        user_ref.update({
+            "adult_confirmed": True,
             "accepted_terms_version": req.terms_version,
             "accepted_privacy_version": req.privacy_version,
             "consent_updated_at": datetime.now(timezone.utc),
-        }, merge=True)
+        })
         observability._audit_action("consent_granted", uid, {
             "terms_version": req.terms_version,
             "privacy_version": req.privacy_version,
@@ -461,6 +473,51 @@ def account_bootstrap(req: AccountDataRequest, request: Request):
     if not user_doc.exists:
         raise HTTPException(status_code=503, detail="Account initialization unavailable")
     return {"success": True, "user": user_doc.to_dict() or {}, "account_created": account_created}
+
+
+class PrivacyNominee(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=5, max_length=254)
+
+
+class NominationRequest(BaseModel):
+    id_token: str = Field(min_length=1, max_length=8_192)
+    nominees: list[PrivacyNominee] = Field(max_length=5)
+    permission_confirmed: StrictBool = False
+
+
+@router.post("/api/account-nominees")
+def replace_nominees(req: NominationRequest):
+    """Replace the caller's entire list. An empty list revokes all nominations."""
+    principal = request_security._authenticate_media_request(req.id_token)
+    uid = principal["uid"]
+    if req.nominees and not req.permission_confirmed:
+        raise HTTPException(422, "Confirm that each nominee is an adult and agrees to be listed.")
+    contacts = []
+    seen = {str(principal.get("email") or "").strip().lower()}
+    for person in req.nominees:
+        name = " ".join(person.name.split())
+        email = person.email.strip().lower()
+        if not name or not name.isprintable() or not re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", email):
+            raise HTTPException(422, "Enter a name and valid email for each nominee.")
+        if email in seen:
+            raise HTTPException(422, "Each nominee must have a different email from you and other nominees.")
+        seen.add(email)
+        contacts.append({"name": name, "email": email})
+    db = firebase_admin_setup.get_db()
+    if db is None:
+        raise HTTPException(503, "Account storage unavailable.")
+    # update cannot recreate a deleted profile. No new login or data access is granted.
+    profile = db.collection("users").document(uid)
+    snapshot = profile.get()
+    if not snapshot.exists or (snapshot.to_dict() or {}).get("deletion_pending"):
+        raise HTTPException(409, "This account is unavailable.")
+    profile.update({
+        "privacy_nominees": contacts,
+        "nominees_updated_at": datetime.now(timezone.utc),
+    })
+    observability._audit_action("privacy_nominees_replaced", uid, {"count": len(contacts)})
+    return {"success": True, "nominees": contacts}
 
 
 @router.post("/api/account-export")
@@ -495,8 +552,8 @@ def account_export(req: AccountExportRequest):
     # collections. Keep exports useful there while including every project and
     # portable editor preference whenever nested document access is available.
     has_nested_account_storage = hasattr(user_ref.collection("projects"), "document")
-    project_rows = list_projects(db, uid) if has_nested_account_storage else []
-    projects = [read_draft(db, uid, row["project_id"]) for row in project_rows]
+    # The project stream already carries the drafts. Do not refetch each one.
+    projects = list_projects(db, uid, include_drafts=True) if has_nested_account_storage else []
     editor_preferences = read_editor_preferences(db, uid) if has_nested_account_storage else {
         "brand_kits": [], "glossary_terms": [], "updated_at": "", "exists": False,
     }
@@ -505,14 +562,11 @@ def account_export(req: AccountExportRequest):
         for snapshot in _account_workspace_memberships(db, uid)
         if callable(getattr(snapshot, "to_dict", None))
     ]
-    notifications = []
-    try:
-        notifications = [
-            snapshot.to_dict() or {}
-            for snapshot in db.collection("user_notifications").where("uid", "==", uid).limit(100).stream()
-        ]
-    except Exception:
-        pass
+    notification_rows = db.collection("user_notifications")
+    notifications = [
+        snapshot.to_dict() or {}
+        for snapshot in notification_rows.where("uid", "==", uid).stream()
+    ] if hasattr(notification_rows, "where") else []
     payload = {
         "uid": uid,
         "user": user_doc.to_dict() if user_doc.exists else {},
@@ -529,6 +583,27 @@ def account_export(req: AccountExportRequest):
     }
     observability._audit_action("account_export", uid, {"payment_count": len(payment_items)})
     return {"success": True, "data": payload}
+
+
+def _queue_processor_review(db, uid):
+    """Durable, retry-safe work for providers without an automatic erasure API."""
+    now = observability._utcnow()
+    ticket_id = "DEL-" + hashlib.sha256(uid.encode()).hexdigest()[:24]
+    ticket = db.collection("support_requests").document(ticket_id)
+    try:
+        ticket.create({
+            "ticket_id": ticket_id, "queue": "privacy", "issue_type": "Processor erasure review",
+            "uid": uid, "status": "open", "received_at": now.isoformat() + "Z",
+            "updated_at": now.isoformat() + "Z",
+            "acknowledge_by": (now + timedelta(hours=48)).isoformat() + "Z",
+            "respond_by": (now + timedelta(days=30)).isoformat() + "Z",
+            "expire_at": observability._retention_deadline(365),
+        })
+    except AlreadyExists:
+        return  # A retry must not reopen a closed case or move its deadlines.
+    except Exception as error:
+        raise HTTPException(503, "Could not queue privacy follow-up. Retry account deletion.") from error
+    observability._send_alert(f"[Lekha Privacy] Processor erasure review requested: {ticket_id}")
 
 
 @router.post("/api/account-delete")
@@ -554,6 +629,8 @@ def account_delete(req: AccountDataRequest):
             raise HTTPException(status_code=503, detail="Cannot verify active jobs; retry account deletion.") from error
         if active:
             raise HTTPException(status_code=409, detail="Deletion requested. Wait for active media work to finish, then retry deletion.")
+    if settings._IS_PRODUCTION:
+        _queue_processor_review(db, uid)
     user_ref = db.collection("users").document(uid)
     user_doc = user_ref.get()
     history = []
@@ -573,7 +650,7 @@ def account_delete(req: AccountDataRequest):
                 try:
                     os.remove(candidate)
                 except OSError as e:
-                    observability._json_log("error", "account_delete_local_cleanup_failed", uid=uid, file=filename, error=str(e))
+                    observability._json_log("error", "account_delete_local_cleanup_failed", error_type=type(e).__name__)
                     raise HTTPException(status_code=503, detail="Local export cleanup failed; deletion can be retried") from e
 
     cloud_cleanup = firebase_admin_setup.delete_user_exports(uid)
@@ -590,14 +667,21 @@ def account_delete(req: AccountDataRequest):
             _cleanup_account_extensions(db, uid)
             _delete_user_document_tree(db, user_ref)
         except Exception as e:
-            observability._json_log("error", "account_delete_firestore_failed", uid=uid, error=str(e))
+            observability._json_log("error", "account_delete_firestore_failed", error_type=type(e).__name__)
             raise HTTPException(status_code=500, detail="Account data cleanup failed; deletion can be retried") from e
     try:
         # Delete the login identity last. Until this succeeds the user can still
         # authenticate and retry an otherwise idempotent cleanup request.
         firebase_auth.delete_user(uid)
     except Exception as e:
-        observability._json_log("warning", "account_delete_auth_delete_failed", uid=uid, error=str(e))
+        observability._json_log("warning", "account_delete_auth_delete_failed", error_type=type(e).__name__)
         raise HTTPException(status_code=500, detail="Account data was removed, but authentication deletion must be retried") from e
+    # Only the verified identity may receive the receipt. A mail outage must
+    # never invalidate a completed deletion or require a deleted user to retry.
+    if decoded_token.get("email_verified") is True and decoded_token.get("email"):
+        try:
+            transactional_email.send_deletion_confirmation(decoded_token["email"])
+        except Exception as error:
+            observability._json_log("warning", "deletion_receipt_failed", error_type=type(error).__name__)
     observability._audit_action("account_delete", uid)
     return {"success": True}

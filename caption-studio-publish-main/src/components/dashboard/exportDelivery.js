@@ -40,12 +40,20 @@ export async function boundedExportRequest(operation, { signal, timeoutMs = 1500
   }
 }
 
+export function isMissingExport(error) {
+  // A hosting outage may return its own 404 for every route.
+  return error?.status === 404 && error?.data?.detail === 'Export job not found'
+}
+
 export async function monitorExportStatus({ request, onStatus, onReconnect, sleep, signal,
-  timeoutMs = EXPORT_MONITOR_WINDOW_MS, now = Date.now, pollDelay = () => 1500 }) {
+  timeoutMs = EXPORT_MONITOR_WINDOW_MS, now = Date.now, pollDelay = () => 1500,
+  beforeRequest = async () => {} }) {
   const startedAt = now()
   let consecutiveNotFound = 0
   while (now() - startedAt < timeoutMs) {
+    await beforeRequest(signal)
     if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError')
+    if (now() - startedAt >= timeoutMs) break
     let payload
     try {
       payload = await boundedExportRequest(request, {
@@ -54,9 +62,14 @@ export async function monitorExportStatus({ request, onStatus, onReconnect, slee
       consecutiveNotFound = 0
     } catch (error) {
       if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError')
-      if (error?.status === 404 && ++consecutiveNotFound >= 4) {
-        const missing = new Error('Export job was not found on the server. Please start the export again.')
-        missing.exportStatus = 'failed'
+      if (error?.name === 'AbortError') throw error
+      const notFound = isMissingExport(error)
+      if (!notFound && error?.status >= 400 && error.status < 500
+        && ![408, 425, 429, 499].includes(error.status)) throw error
+      consecutiveNotFound = notFound ? consecutiveNotFound + 1 : 0
+      if (consecutiveNotFound >= 4) {
+        const missing = new Error('The export record is unavailable. Check your downloads and credit balance before starting another export.')
+        missing.exportStatus = 'missing'
         throw missing
       }
       onReconnect?.()

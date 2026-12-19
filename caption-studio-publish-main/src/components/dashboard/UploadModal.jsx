@@ -1,8 +1,9 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useCallback, useLayoutEffect, useRef } from 'react'
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -102,10 +103,8 @@ export default function UploadModal({
   // The upload starts as soon as a file is picked and runs while the person
   // chooses settings. Generate and Auto-detect both reuse it.
   const uploadTaskRef = useRef(null);
-  // Read through a ref so discarding stays stable across auth refreshes; an
-  // unmount cleanup that changed identity would discard a live upload.
-  const currentUserRef = useRef(currentUser);
-  currentUserRef.current = currentUser;
+  // Metadata and detection can finish after Change, close or a user switch.
+  const selection = useRef(0)
 
   const ensureAuthenticated = useCallback(() => {
     if (!currentUser) {
@@ -129,7 +128,8 @@ export default function UploadModal({
     task.promise.then(async (outcome) => {
       if (!outcome.ok || !outcome.data?.file_id) return;
       try {
-        const authorization = await getEffectiveAuthToken(currentUserRef.current);
+        const authorization = await getEffectiveAuthToken(task.owner)
+        if (!authorization) return
         await apiRequest('/api/uploads/discard', {
           method: 'POST',
           headers: {
@@ -162,6 +162,7 @@ export default function UploadModal({
     discardUploadTask('replaced');
     const listeners = new Set();
     const task = {
+      owner: currentUser,
       signature: fileSignatureOf(file),
       pickedAt: Date.now(),
       durationSeconds,
@@ -177,6 +178,7 @@ export default function UploadModal({
     task.promise = (async () => {
       try {
         const authorization = await getEffectiveAuthToken(currentUser);
+        if (task.controller.signal.aborted) throw new DOMException('Upload cancelled', 'AbortError')
         const data = await uploadFileWithRecovery(file, {
           authorization,
           dedupeKey: 'background-upload',
@@ -201,9 +203,12 @@ export default function UploadModal({
   }, [currentUser, discardUploadTask, handleUploadRefused]);
 
   // Reset modal to step 1 (upload page) whenever it opens
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
-      discardUploadTask('replaced');
+      setIsDetecting(false)
+      setSearchQuery('')
+      setCleanupMode('clean')
+      setSpeechFocus('main')
       setSelectedFile(null);
       setStep(1);
       setLanguage('auto');
@@ -212,11 +217,14 @@ export default function UploadModal({
       setFileSizeError(null);
       setDetectedSpokenLanguage('');
     }
-  }, [open, discardUploadTask]);
-
-  useEffect(() => discardUploadTask, [discardUploadTask]);
+    return () => {
+      selection.current += 1
+      discardUploadTask()
+    }
+  }, [open, currentUser?.uid, discardUploadTask])
 
   const acceptFile = useCallback(async (file) => {
+    const pick = ++selection.current
     const validationError = validateVideoFile(file);
     if (validationError) {
       setFileSizeError(validationError);
@@ -224,6 +232,7 @@ export default function UploadModal({
     }
     trackAnalytics('funnel.upload.file_picked', getClientContext({ stage: 'pick' }));
     const durationSeconds = await readVideoDuration(file);
+    if (selection.current !== pick) return false
     const maxSeconds = planMaxVideoSeconds(userData);
     if (durationSeconds && durationSeconds > maxSeconds + 0.5) {
       trackAnalytics('funnel.upload.refused_locally', getClientContext({ stage: 'pick', reason: 'duration' }));
@@ -291,6 +300,8 @@ export default function UploadModal({
   };
 
   const resetModal = () => {
+    selection.current += 1
+    setIsDetecting(false)
     discardUploadTask();
     setSelectedFile(null);
     setStep(1);
@@ -306,9 +317,11 @@ export default function UploadModal({
   const handleDetectLanguage = async () => {
     if (!ensureAuthenticated()) return
     if (!selectedFile) return
+    const pick = selection.current
     setIsDetecting(true)
     try {
       const idToken = await getEffectiveAuthToken(currentUser)
+      if (selection.current !== pick) return
       let task = uploadTaskRef.current?.signature === fileSignatureOf(selectedFile)
         ? uploadTaskRef.current
         : startBackgroundUpload(selectedFile)
@@ -328,9 +341,9 @@ export default function UploadModal({
             description: planLimitMessage(outcome.error),
           })
         }
-        setIsDetecting(false)
         return
       }
+      if (selection.current !== pick || uploadTaskRef.current !== task) return
       const uploadData = outcome.data
 
       // Call detect-language
@@ -340,7 +353,9 @@ export default function UploadModal({
         body: JSON.stringify({ file_id: uploadData.file_id, id_token: idToken }),
         dedupeKey: 'detect-language',
         cancelPrevious: true,
+        signal: task.controller.signal,
       })
+      if (selection.current !== pick || uploadTaskRef.current !== task) return
       if (detectData.success && detectData.language) {
         // Try to match Whisper language code to our dropdown values
         const detected = detectData.language.toLowerCase()
@@ -369,10 +384,12 @@ export default function UploadModal({
         })
       }
     } catch (err) {
+      if (selection.current !== pick || err?.name === 'AbortError') return
       console.error('Language detection error:', err)
       notifyApiError(err, 'Language detection failed')
+    } finally {
+      if (selection.current === pick) setIsDetecting(false)
     }
-    setIsDetecting(false)
   };
 
   // Filter languages by search query
@@ -394,6 +411,9 @@ export default function UploadModal({
           <DialogTitle className="text-xl font-semibold">
             {step === 1 ? 'Upload Video' : 'Caption Settings'}
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            {step === 1 ? 'Choose a video to begin uploading it immediately.' : 'Choose your caption language and layout before generating captions.'}
+          </DialogDescription>
         </DialogHeader>
 
         <AnimatePresence mode="wait">
@@ -404,6 +424,10 @@ export default function UploadModal({
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 20 }}
             >
+              <p id="upload-privacy-notice" className="mb-3 text-xs leading-5 text-gray-300">
+                Selecting a video starts the upload. We process its audio with OpenAI or Sarvam to create captions and keep the source temporarily. Only upload videos you have permission to use. Leave out identifiable children.
+                {' '}<Link to="/privacypolicy" target="_blank" rel="noopener noreferrer" className="text-[#F5A623] underline">Media privacy and retention</Link>
+              </p>
               <div
                 className={`relative border-2 border-dashed rounded-xl p-5 sm:p-8 text-center transition-all ${dragActive
                   ? 'border-[#F5A623] bg-[#F5A623]/10'
@@ -416,6 +440,8 @@ export default function UploadModal({
               >
                 <input
                   type="file"
+                  aria-label="Choose a video"
+                  aria-describedby="upload-privacy-notice"
                   accept={SUPPORTED_VIDEO_ACCEPT}
                   onChange={handleFileSelect}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
@@ -428,11 +454,11 @@ export default function UploadModal({
                 <p className="text-white font-medium mb-1">
                   Drop your video here
                 </p>
-                <p className="text-gray-500 text-sm mb-4">
+                <p className="text-gray-400 text-sm mb-4">
                   or click to browse
                 </p>
 
-                <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 text-xs text-gray-600">
+                <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 text-xs text-gray-400">
                   <span className="flex items-center gap-1">
                     <Film className="w-3 h-3" />
                     MP4, MOV, WebM, MKV, AVI
@@ -462,14 +488,22 @@ export default function UploadModal({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-white truncate">{selectedFile?.name}</p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-gray-400">
                     {(selectedFile?.size / (1024 * 1024)).toFixed(2)} MB
                   </p>
                 </div>
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setStep(1)}
+                  onClick={() => {
+                    selection.current += 1
+                    discardUploadTask('replaced')
+                    setSelectedFile(null)
+                    setLanguage('auto')
+                    setIsDetecting(false)
+                    setDetectedSpokenLanguage('')
+                    setStep(1)
+                  }}
                   className="text-gray-400 hover:text-white"
                 >
                   Change
@@ -543,7 +577,7 @@ export default function UploadModal({
                     )}
                   </SelectContent>
                 </Select>
-                <p className="mt-2 text-[11px] leading-5 text-gray-500">Choosing another language creates an editable translation track and keeps the original transcript. Translation availability varies by language.</p>
+                <p className="mt-2 text-[11px] leading-5 text-gray-400">Choosing another language creates an editable translation track and keeps the original transcript. Translation availability varies by language.</p>
               </div>
 
               <div>
@@ -615,7 +649,7 @@ export default function UploadModal({
                   <option value="main">Main voice — reduce quiet background speech</option>
                   <option value="all">All voices — keep dialogue and quiet speech</option>
                 </select>
-                <p className="mb-4 text-xs text-gray-500">Main voice excludes brief, isolated quiet speech at the beginning or end. Original video audio is preserved.</p>
+                <p className="mb-4 text-xs text-gray-400">Main voice excludes brief, isolated quiet speech at the beginning or end. Original video audio is preserved.</p>
                 <label htmlFor="caption-cleanup" className="mb-2 block text-sm text-gray-400">Caption wording</label>
                 <select id="caption-cleanup" aria-label="Caption wording" value={cleanupMode} onChange={event => setCleanupMode(event.target.value)} className="w-full rounded-md border border-white/10 bg-zinc-800 p-2 text-sm text-white">
                   <option value="clean">Clean — remove clear hesitations</option>

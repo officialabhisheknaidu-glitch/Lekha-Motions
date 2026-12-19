@@ -5,6 +5,9 @@
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
+  <url><loc>https://lekhacaptions.com/about</loc></url>
+  <url><loc>https://lekhacaptions.com/contact</loc></url>
+  <url><loc>https://lekhacaptions.com/pricing</loc></url>
   <url>
     <loc>https://lekhacaptions.com/faq</loc>
     <changefreq>monthly</changefreq>

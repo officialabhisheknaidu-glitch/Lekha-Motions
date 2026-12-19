@@ -5,7 +5,7 @@ const releases = [
   {
     date: '6 August 2026',
     title: 'Beta launch hardening',
-    status: 'Current',
+    status: 'August 2026',
     changes: [
       'Added customer-visible references to API, transcription, and export error messages.',
       'Published a dedicated known-limitations page and an operational support-ticket workflow.',
@@ -47,7 +47,7 @@ export default function Changelog() {
       active="changelog"
       eyebrow="Release notes"
       title="What changed"
-      description="Customer-facing improvements, reliability work, and launch-readiness updates."
+      description="Read the history of caption editing, export reliability and account improvements during the Lekha Captions beta."
       pageCode="08"
       detail="Dates describe when changes were verified, not only when code was written."
       accent="#55D6BE"

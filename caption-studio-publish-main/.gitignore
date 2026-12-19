@@ -94,3 +94,4 @@ terraform.tfvars
 /exports/
 /test-artifacts/
 build/cost-review/
+/public/__/firebase/init.json

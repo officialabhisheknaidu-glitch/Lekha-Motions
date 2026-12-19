@@ -111,6 +111,40 @@ function canRetryRequestBody(body) {
   return false
 }
 
+function requestToken(options) {
+  const bearer = new Headers(options.headers || {}).get('authorization') || ''
+  if (bearer.startsWith('Bearer ')) return bearer.slice(7)
+  if (typeof options.body === 'string') {
+    try { return JSON.parse(options.body)?.id_token || '' } catch { return '' }
+  }
+  return ''
+}
+
+function updateToken(options, headers, token) {
+  headers.set('Authorization', 'Bearer ' + token)
+  if (typeof options.body === 'string' && headers.get('content-type')?.includes('application/json')) {
+    try {
+      const payload = JSON.parse(options.body)
+      if (payload && typeof payload === 'object' && 'id_token' in payload) {
+        payload.id_token = token
+        options.body = JSON.stringify(payload)
+      }
+    } catch {
+      // Leave caller-managed bodies alone.
+    }
+  }
+}
+
+function tokenClaims(token) {
+  // This is only a refresh/session guard. The server still verifies the JWT.
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const bytes = Uint8Array.from(atob(payload), (character) => character.charCodeAt(0))
+    const claims = JSON.parse(new TextDecoder().decode(bytes))
+    return claims
+  } catch { return '' }
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -138,6 +172,11 @@ async function parseResponseBody(response) {
  * @param {RequestInit & { dedupeKey?: string, cancelPrevious?: boolean }} [options]
  */
 export async function apiFetch(url, options = {}) {
+  const { response } = await fetchForSession(url, options)
+  return response
+}
+
+async function fetchForSession(url, options) {
   const { dedupeKey = "", cancelPrevious = false, ...fetchOptions } = options
   const localApiRequest = isLocalApiRequest(url)
   const directBackendUrl = getLocalDirectBackendUrl(url)
@@ -148,14 +187,43 @@ export async function apiFetch(url, options = {}) {
   let controller = null
   let authRefreshAttempted = false
   let appCheckRefreshAttempted = false
+  let assertSession = () => {}
   const requestId = localApiRequest ? createRequestReference() : ''
   if (requestId) {
     const requestHeaders = new Headers(fetchOptions.headers || {})
     if (!requestHeaders.has("X-Request-Id")) requestHeaders.set("X-Request-Id", requestId)
+    // Allocate once, outside all authentication and transport retries.
+    if (fetchOptions.method?.toUpperCase() === 'POST' && !requestHeaders.has('Idempotency-Key')
+        && /^\/api\/(?:workspaces(?:\/[^/]+\/invites)?|developer\/api-keys|support-request)\/?$/.test(new URL(resolvedUrl, window.location.origin).pathname)) {
+      requestHeaders.set('Idempotency-Key', requestId)
+    }
     try {
+      const firebase = await loadFirebase()
+      const token = requestToken(fetchOptions)
+      const user = firebase.auth?.currentUser
+      const claims = tokenClaims(token)
+      const subject = claims?.sub || claims?.user_id
+      if (token) assertSession = () => {
+        if (fetchOptions.signal?.aborted || firebase.auth?.currentUser !== user
+          || (subject && subject !== user?.uid)) {
+          throw new DOMException('The account changed; request cancelled.', 'AbortError')
+        }
+      }
+      assertSession()
+      if (user && claims?.iat && Date.now() >= (claims.iat + 14 * 60) * 1000) {
+        // Avoid retrying large uploads. A simultaneous request may have
+        // refreshed the session already, so first ask for its current token.
+        const latest = await user.getIdToken()
+        assertSession()
+        const fresh = latest && tokenClaims(latest)?.iat > claims.iat ? latest : await user.getIdToken(true)
+        assertSession()
+        if (fresh) updateToken(fetchOptions, requestHeaders, fresh)
+      }
       const appCheckToken = await getFirebaseAppCheckToken(false)
+      assertSession()
       if (appCheckToken) requestHeaders.set("X-Firebase-AppCheck", appCheckToken)
     } catch (error) {
+      if (error?.name === 'AbortError') throw error
       throw new ApiError(
         "This browser could not pass the app security check. Refresh and try again.",
         { status: 403, data: { original_message: error?.message || String(error) }, requestId },
@@ -175,6 +243,7 @@ export async function apiFetch(url, options = {}) {
 
   try {
     while (true) {
+      assertSession()
       let response
       let requestUrl = resolvedUrl
       try {
@@ -186,6 +255,7 @@ export async function apiFetch(url, options = {}) {
         } catch (error) {
           if (error?.name === "AbortError") throw error
           if (!directBackendUrl || directBackendUrl === requestUrl) throw error
+          assertSession()
           requestUrl = directBackendUrl
           response = await fetch(requestUrl, {
             ...fetchOptions,
@@ -207,12 +277,15 @@ export async function apiFetch(url, options = {}) {
         throw error
       }
 
+      assertSession()
       if (!response.ok) {
         let data = await parseResponseBody(response.clone())
+        assertSession()
         if (localApiRequest && isAppCheckRejection(response.status, data) && !appCheckRefreshAttempted) {
           appCheckRefreshAttempted = true
           try {
             const refreshedAppCheckToken = await getFirebaseAppCheckToken(true)
+            assertSession()
             if (refreshedAppCheckToken) {
               const headers = new Headers(fetchOptions.headers || {})
               headers.set("X-Firebase-AppCheck", refreshedAppCheckToken)
@@ -220,6 +293,7 @@ export async function apiFetch(url, options = {}) {
               continue
             }
           } catch (error) {
+            if (error?.name === 'AbortError') throw error
             throw new ApiError(
               "This browser could not refresh the app security check. Check the connection, refresh the page, and try again.",
               { status: 403, data: { original_message: error?.message || String(error) }, requestId },
@@ -229,28 +303,20 @@ export async function apiFetch(url, options = {}) {
         const { auth } = localApiRequest && response.status === 401 && !authRefreshAttempted
           ? await loadFirebase().catch(() => ({}))
           : {}
+        assertSession()
         if (auth?.currentUser?.getIdToken) {
           authRefreshAttempted = true
           try {
             const refreshedToken = await auth.currentUser.getIdToken(true)
+            assertSession()
             if (refreshedToken) {
               const headers = new Headers(fetchOptions.headers || {})
-              headers.set("Authorization", `Bearer ${refreshedToken}`)
+              updateToken(fetchOptions, headers, refreshedToken)
               fetchOptions.headers = headers
-              if (typeof fetchOptions.body === "string" && headers.get("content-type")?.includes("application/json")) {
-                try {
-                  const parsedBody = JSON.parse(fetchOptions.body)
-                  if (parsedBody && typeof parsedBody === "object" && "id_token" in parsedBody) {
-                    parsedBody.id_token = refreshedToken
-                    fetchOptions.body = JSON.stringify(parsedBody)
-                  }
-                } catch {
-                  // Caller-managed bodies remain unchanged.
-                }
-              }
               continue
             }
-          } catch {
+          } catch (error) {
+            if (error?.name === 'AbortError') throw error
             // Clear the rejected session below.
           }
         }
@@ -269,7 +335,8 @@ export async function apiFetch(url, options = {}) {
                 signal: fetchOptions.signal || controller?.signal,
               })
               data = await parseResponseBody(response.clone())
-              if (response.ok) return response
+              assertSession()
+              if (response.ok) return { response, assertSession }
               if (!looksLikeProxyConnectionFailure(data)) {
                 throw new ApiError(buildApiErrorMessage(data, response.status), {
                   status: response.status,
@@ -299,7 +366,7 @@ export async function apiFetch(url, options = {}) {
           requestId: response.headers.get("X-Request-Id") || requestId,
         })
       }
-      return response
+      return { response, assertSession }
     }
   } finally {
     if (dedupeKey && controller) {
@@ -312,8 +379,10 @@ export async function apiFetch(url, options = {}) {
 }
 
 export async function apiRequest(url, options = {}) {
-  const response = await apiFetch(url, options)
+  const { response, assertSession } = await fetchForSession(url, options)
   const data = await parseResponseBody(response) ?? {}
+  // Headers may arrive well before the private response body finishes.
+  assertSession()
   try {
     if (url === '/api/account-bootstrap' && data.account_created === true) {
       trackAdsConversion('signup', { transaction_id: data.user?.uid })

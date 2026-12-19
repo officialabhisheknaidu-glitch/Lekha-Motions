@@ -62,6 +62,7 @@ function CaptionEditor({
   onAnalyzeCaptionEmotions,
 }) {
   const [showAutoTip, setShowAutoTip] = useState(false);
+  const [openTipId, setOpenTipId] = useState(null);
   const [query, setQuery] = useState('');
   const [editingCaptionId, setEditingCaptionId] = useState(null);
   const captionListRef = useRef(null);
@@ -101,17 +102,25 @@ function CaptionEditor({
   const searchInputRef = useRef(null);
 
   useEffect(() => {
-    if (!user?.email) return;
+    setShowAutoTip(false);
+    setOpenTipId(null);
+    if (!user?.uid) return;
     if (window.matchMedia('(max-width: 767px)').matches) return;
-    const key = `pro_tip_shown_${user.email}`;
-    let alreadyShown = true
-    try { alreadyShown = !!localStorage.getItem(key); localStorage.setItem(key, 'true') } catch { /* Optional tip must not block correction when storage is disabled. */ }
-    if (!alreadyShown) {
-      setShowAutoTip(true);
-      const timer = setTimeout(() => setShowAutoTip(false), 8000);
-      return () => clearTimeout(timer);
+    const key = `pro_tip_uid_${user.uid}`;
+    try {
+      const legacy = user.email && `pro_tip_shown_${user.email}`;
+      const alreadyShown = localStorage.getItem(key) || (legacy && localStorage.getItem(legacy));
+      localStorage.setItem(key, 'true');
+      if (legacy) localStorage.removeItem(legacy);
+      if (alreadyShown) return;
+    } catch {
+      // Disabled browser storage must never block caption editing.
+      return;
     }
-  }, [user?.email]);
+    setShowAutoTip(true);
+    const timer = setTimeout(() => setShowAutoTip(false), 8000);
+    return () => clearTimeout(timer);
+  }, [user?.uid, user?.email]);
 
   useEffect(() => {
     const focusTranscriptSearch = (event) => {
@@ -272,7 +281,8 @@ function CaptionEditor({
         const data = await onAnalyzeCaptionEmotions(pending);
         if (data?.success && Array.isArray(data.lines)) readings = data.lines;
         else if (data) aiFailed = true;
-      } catch {
+      } catch (error) {
+        if (error?.name === 'AbortError') { setIsAutoLayoutRunning(false); return }
         aiFailed = true;
       }
     }
@@ -472,10 +482,14 @@ function CaptionEditor({
                       <span className="text-xs text-gray-500 flex items-center gap-1">
                         <TooltipProvider>
                           <Tooltip
-                            open={index === 0 && showAutoTip ? true : undefined}
+                            open={showAutoTip ? index === 0 : openTipId === caption.id}
                             // The pinned tip must close on Escape; otherwise it
                             // swallows Escape everywhere while it is shown.
-                            onOpenChange={index === 0 && showAutoTip ? (open) => { if (!open) setShowAutoTip(false); } : undefined}
+                            onOpenChange={(open) => {
+                              if (showAutoTip && index === 0 && open) return;
+                              if (open || index === 0) setShowAutoTip(false);
+                              setOpenTipId(current => open ? caption.id : current === caption.id ? null : current);
+                            }}
                             delayDuration={300}
                           >
                             <TooltipTrigger asChild>

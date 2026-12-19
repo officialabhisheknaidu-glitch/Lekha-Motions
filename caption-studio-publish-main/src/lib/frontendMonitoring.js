@@ -1,3 +1,5 @@
+import { canonicalPublicPath } from '@/lib/publicRoutes'
+
 const frontendSentryDsn = String(
   globalThis.__LEKHA_RUNTIME_CONFIG__?.sentryDsn || import.meta.env.VITE_SENTRY_DSN || '',
 ).trim()
@@ -8,18 +10,75 @@ let sentryClientPromise = null
 let sentryInitialized = false
 // The account uid only (no email): lets a support request be matched to its errors.
 let monitoringUserId = ''
+const knownErrorTypes = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'URIError', 'AggregateError'])
+const privateRoutes = new Set(['/dashboard', '/useraccount', '/adminops'])
+const appRelease = String(import.meta.env.VITE_APP_RELEASE || '').trim()
 
-function reportFirstParty(error, componentStack, reference) {
+function errorType(name) {
+  return knownErrorTypes.has(name) ? name : 'Error'
+}
+
+function crashReference(value) {
+  return typeof value === 'string' && /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|crash-\d{10,17})$/i.test(value) ? value : ''
+}
+
+function assetUrl(value) {
+  if (typeof value !== 'string' || !value) return undefined
+  try {
+    const url = new URL(value, window.location.origin)
+    if (url.origin === window.location.origin && /^\/assets\/[A-Za-z0-9_.-]+\.js$/.test(url.pathname)) {
+      return url.origin + url.pathname
+    }
+  } catch {
+    // Unrecognized frame URL.
+  }
+}
+
+function scrubSentryEvent(event, hint) {
+  if (hint) hint.attachments = []
+  const exceptions = (event.exception?.values || []).map(value => {
+    const frames = (value.stacktrace?.frames || []).flatMap(frame => {
+      const filename = assetUrl(frame.filename)
+      return filename ? [{
+        filename,
+        lineno: Number.isInteger(frame.lineno) ? frame.lineno : undefined,
+        colno: Number.isInteger(frame.colno) ? frame.colno : undefined,
+        in_app: true,
+      }] : []
+    })
+    return { type: errorType(value.type), value: 'Frontend exception', stacktrace: { frames } }
+  })
+  const images = (event.debug_meta?.images || []).flatMap(image => {
+    const file = assetUrl(image.code_file)
+    const debugId = crashReference(image.debug_id)
+    return file && debugId ? [{ type: 'sourcemap', code_file: file, debug_id: debugId }] : []
+  })
+  const uid = event.user?.id
+  const reference = crashReference(event.tags?.crash_reference)
+  return {
+    event_id: event.event_id,
+    timestamp: event.timestamp,
+    platform: 'javascript',
+    level: 'error',
+    environment: import.meta.env.MODE,
+    release: appRelease || undefined,
+    exception: { values: exceptions.length ? exceptions : [{ type: 'Error', value: 'Frontend exception' }] },
+    debug_meta: images.length ? { images } : undefined,
+    tags: reference ? { crash_reference: reference } : undefined,
+    user: uid && uid === monitoringUserId ? { id: uid } : undefined,
+  }
+}
+
+function reportFirstParty(error, reference) {
   const apiBase = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+  const pathname = String(globalThis.location?.pathname || '').toLowerCase()
   const payload = JSON.stringify({
     event: 'frontend.exception',
     payload: {
-      name: String(error?.name || 'Error').slice(0, 80),
-      message: String(error?.message || 'Frontend exception').slice(0, 500),
-      componentStack: String(componentStack || '').slice(0, 2000),
-      crashReference: String(reference || '').slice(0, 128),
-      release: String(import.meta.env.VITE_APP_RELEASE || '').slice(0, 40),
-      path: String(globalThis.location?.pathname || '').slice(0, 300),
+      name: errorType(error?.name),
+      crashReference: reference,
+      release: appRelease.slice(0, 40),
+      path: canonicalPublicPath(pathname) || (privateRoutes.has(pathname) ? pathname : ''),
     },
   })
   fetch(`${apiBase}/api/analytics/track`, {
@@ -37,9 +96,11 @@ function initializeSentryClient() {
     Sentry.init({
       dsn: frontendSentryDsn,
       environment: import.meta.env.MODE,
-      release: String(import.meta.env.VITE_APP_RELEASE || '').trim() || undefined,
+      release: appRelease || undefined,
       sendDefaultPii: false,
       tracesSampleRate: 0,
+      maxBreadcrumbs: 0,
+      beforeSend: scrubSentryEvent,
     })
     Sentry.setUser?.(monitoringUserId ? { id: monitoringUserId } : null)
     sentryInitialized = true
@@ -81,12 +142,12 @@ export function setMonitoringUser(uid) {
   if (sentryInitialized) window.Sentry?.setUser?.(monitoringUserId ? { id: monitoringUserId } : null)
 }
 
-export function captureFrontendException(error, { componentStack = '', reference = '' } = {}) {
-  reportFirstParty(error, componentStack, reference)
+export function captureFrontendException(error, { reference = '' } = {}) {
+  const safeReference = crashReference(reference)
+  reportFirstParty(error, safeReference)
   void loadSentryClient().then((Sentry) => {
     Sentry?.captureException(error, {
-      tags: { crash_reference: reference },
-      extra: { componentStack, crashReference: reference },
+      tags: { crash_reference: safeReference },
     })
   })
 }

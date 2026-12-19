@@ -24,6 +24,17 @@ class VerifiedTokenCacheTests(unittest.TestCase):
             self.assertEqual(firebase.verify_token("token-a")["uid"], "owner")
         verify.assert_called_once_with("token-a", check_revoked=True)
 
+    def test_api_window_expires_even_with_cached_firebase_token(self):
+        claims = {"uid": "owner", "iat": 1000, "exp": 4600}
+        with (patch.object(firebase.auth, "verify_id_token", return_value=claims),
+              patch.object(firebase.time, "monotonic", return_value=10) as elapsed,
+              patch.object(firebase.time, "time", return_value=1899) as clock):
+            self.assertEqual(firebase.verify_token("short"), claims)
+            elapsed.return_value = 11
+            clock.return_value = 1900
+            self.assertIsNone(firebase.verify_token("short"))
+            self.assertIsNone(firebase.verify_token("uncached"))
+
     def test_rejected_tokens_are_never_cached(self):
         with patch.object(firebase.auth, "verify_id_token", side_effect=ValueError("revoked")) as verify:
             self.assertIsNone(firebase.verify_token("token-b"))

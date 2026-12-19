@@ -34,21 +34,27 @@ export default function Status() {
         : 'Some service checks could not be verified.'
   return (
     <SupportPageShell active="status" eyebrow="Service status" title="Live service checks" description="Current API availability, processing readiness and customer service controls." pageCode="09" detail="This frontend is hosted separately from the API. These browser checks do not measure historical uptime.">
-      <section className="mx-auto max-w-4xl px-6 py-16 sm:px-8" aria-live="polite" aria-busy={checking}>
-        <h2 className="font-serif text-3xl">{summary}</h2>
-        <p className="mt-3 text-sm leading-6">{checkedAt ? `Last checked ${checkedAt.toLocaleTimeString()}. Checks refresh every minute while this page is open.` : 'A sleeping service may take a few seconds to respond.'}</p>
-        <ul className="my-8 space-y-4">
-          {statusProbes.map(probe => {
-            const result = results.find(item => item.name === probe.name)
-            return <li key={probe.name} className="rounded-xl border border-black/15 bg-white p-5" data-service-check={probe.name}>
-              <h3 className="text-lg font-semibold">{probe.name}</h3>
-              <p className="mt-2 font-semibold">{result ? labels[result.state] : 'Checking…'}</p>
-              <p className="mt-1 text-sm">{result ? `${result.detail} Check completed in ${result.latencyMs} ms.` : 'Waiting for a response.'}</p>
-            </li>
-          })}
-        </ul>
-        <button type="button" disabled={checking} onClick={() => setRefresh(value => value + 1)} className="rounded-full bg-[#171713] px-5 py-3 font-semibold text-white disabled:opacity-60">{checking ? 'Checking…' : 'Check again'}</button>
-        <p className="mt-6 text-sm leading-6">A failed browser check can reflect connection or browser restrictions. If an action fails while these checks pass, contact <a className="underline" href="mailto:support@lekhacaptions.com">support@lekhacaptions.com</a> with the time, action and support reference.</p>
+      <section className="mx-auto max-w-4xl px-6 py-16 sm:px-8" aria-live="polite" aria-busy={typeof window !== 'undefined' && checking}>
+        {typeof window === 'undefined' ? (
+          <p>Enable JavaScript to check live service availability. This page refreshes the results every minute.</p>
+        ) : (
+          <>
+            <h2 className="font-serif text-3xl">{summary}</h2>
+            <p className="mt-3 text-sm leading-6">{checkedAt ? `Last checked ${checkedAt.toLocaleTimeString()}. Checks refresh every minute while this page is open.` : 'A sleeping service may take a few seconds to respond.'}</p>
+            <ul className="my-8 space-y-4">
+              {statusProbes.map(probe => {
+                const result = results.find(item => item.name === probe.name)
+                return <li key={probe.name} className="rounded-xl border border-black/15 bg-white p-5" data-service-check={probe.name}>
+                  <h3 className="text-lg font-semibold">{probe.name}</h3>
+                  <p className="mt-2 font-semibold">{result ? labels[result.state] : 'Checking…'}</p>
+                  <p className="mt-1 text-sm">{result ? `${result.detail} Check completed in ${result.latencyMs} ms.` : 'Waiting for a response.'}</p>
+                </li>
+              })}
+            </ul>
+            <button type="button" disabled={checking} onClick={() => setRefresh(value => value + 1)} className="rounded-full bg-[#171713] px-5 py-3 font-semibold text-white disabled:opacity-60">{checking ? 'Checking…' : 'Check again'}</button>
+          </>
+        )}
+        <p className="mt-6 text-sm leading-6">A failed browser check can reflect connection or browser restrictions. If something fails, <a className="underline" href="/helpandsupport?topic=support">open a support ticket</a> with the time, action and reference. If the form is unavailable, <a className="underline" href="/contact">contact customer care</a>.</p>
       </section>
     </SupportPageShell>
   )

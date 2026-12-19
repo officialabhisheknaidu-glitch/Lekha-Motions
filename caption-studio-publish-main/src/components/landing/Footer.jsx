@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { createPageUrl } from '@/utils'
 import CaptionStudioLogo from '@/components/dashboard/CaptionStudioLogo'
+import { BusinessAddress } from '@/components/support/BusinessDetails'
 import { reopenAnalyticsConsent } from '@/lib/analyticsConsent'
 
 export default function Footer() {
@@ -13,14 +14,15 @@ export default function Footer() {
               <CaptionStudioLogo size="default" showText={false} />
               <span className="text-2xl font-semibold tracking-[-0.04em] text-white">Lekha Captions</span>
             </div>
-            <p className="landing-footer-tagline mt-5 max-w-sm text-2xl leading-10 text-white">Professional captions for every language.</p>
+            <p className="landing-footer-tagline mt-5 max-w-sm text-2xl leading-10 text-white">Captions you can edit, style and export.</p>
+            <div className="mt-5"><BusinessAddress /></div>
           </div>
 
           <div>
             <p className="text-[0.64rem] font-semibold uppercase tracking-[0.34em] text-white/70">Product</p>
             <nav aria-label="Product links" className="mt-6 text-xl text-white/86">
               <ul className="space-y-3.5">
-                {['Features', 'Pricing', 'Templates', 'Languages'].map(label => <li key={label}><Link to={createPageUrl('Home')} className="block transition hover:text-white">{label}</Link></li>)}
+                {[['Features', '#card-catalog'], ['Pricing', '/pricing'], ['Templates', '#templates'], ['Languages', '/faq#languages']].map(([label, href]) => <li key={label}><a href={href} className="block transition hover:text-white">{label}</a></li>)}
               </ul>
             </nav>
           </div>
@@ -33,7 +35,7 @@ export default function Footer() {
                   ['FAQ', createPageUrl('Faq')], ['Help', createPageUrl('HelpAndSupport')], ['Terms', createPageUrl('TermsAndConditions')],
                   ['Privacy', createPageUrl('PrivacyPolicy')], ['Refunds', createPageUrl('RefundPolicy')], ['Acceptable Use', createPageUrl('AcceptableUsePolicy')],
                   ['Known limitations', createPageUrl('KnownLimitations')], ['Changelog', createPageUrl('Changelog')],
-                  ['Service status', createPageUrl('Status')], ['Contact', createPageUrl('HelpAndSupport')],
+                  ['Service status', createPageUrl('Status')], ['About us', '/about'], ['Contact', '/contact'],
                 ].map(([label, to]) => (
                   <li key={label}><Link to={to} className="block transition hover:text-white">{label}</Link></li>
                 ))}

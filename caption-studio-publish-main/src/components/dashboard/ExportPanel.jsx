@@ -26,7 +26,8 @@ import { toast } from '@/components/ui/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { apiRequest, getApiErrorMessage } from '@/lib/apiClient';
 import { isSourceExpiredError } from '@/lib/apiErrorPolicy';
-import { alternateExportDownloadUrl, boundedExportRequest, EXPORT_MONITOR_WINDOW_MS, monitorExportStatus, startExportDownload } from './exportDelivery.js'
+import { alternateExportDownloadUrl, boundedExportRequest, EXPORT_MONITOR_WINDOW_MS, isMissingExport, monitorExportStatus, startExportDownload } from './exportDelivery.js'
+import { waitForVisiblePage } from '@/lib/pageVisibility'
 import { getClientContext, trackAnalytics } from '@/lib/analytics';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import { getEffectiveAuthToken } from '@/lib/devAuth';
@@ -91,7 +92,8 @@ function storeActiveExport(uid, fileId, receipt) {
   }
 }
 
-function removeActiveExport(uid, fileId) {
+function removeActiveExport(uid, fileId, jobId) {
+  if (!jobId || readActiveExport(uid, fileId)?.jobId !== jobId) return
   const key = activeExportStorageKey(uid, fileId);
   if (!key || typeof window === 'undefined') return;
   try {
@@ -119,6 +121,15 @@ function notifyExportFailure(error, jobId) {
   }
   const reference = extractExportReference(error, jobId);
   const baseMessage = getApiErrorMessage(error);
+  if (error?.exportStatus === 'missing' || isMissingExport(error)) {
+    toast({
+      variant: 'notice',
+      title: 'Export record unavailable',
+      description: `Check your downloads and credit balance before exporting again. Contact support with job reference ${reference}.`,
+      duration: 15000,
+    })
+    return
+  }
   // Once a job id exists the request was accepted. A lost status/download
   // connection does not mean the render failed or that its credit was not
   // used; the same export request is safely replayable instead.
@@ -131,9 +142,12 @@ function notifyExportFailure(error, jobId) {
     });
     return;
   }
+  const creditMessage = !jobId && [400, 401, 403, 413, 422].includes(error?.status)
+    ? 'No credit was charged.'
+    : 'Check your export history and credit balance before retrying.'
   const description = reference
-    ? `${baseMessage}\n\nJob reference: ${reference}\nNo credit was charged. Email ${SUPPORT_EMAIL} with this reference if it keeps failing.`
-    : `${baseMessage}\n\nNo credit was charged. Email ${SUPPORT_EMAIL} if it keeps failing.`;
+    ? `${baseMessage}\n\nJob reference: ${reference}\n${creditMessage} Email ${SUPPORT_EMAIL} with this reference if it keeps failing.`
+    : `${baseMessage}\n\n${creditMessage} Email ${SUPPORT_EMAIL} if it keeps failing.`
   toast({
     variant: 'notice',
     title: 'Export failed',
@@ -294,6 +308,7 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
   // then hits the per-account concurrent-export guard (429). Keep this generous.
   const pollExportStatus = (jobId, authHeaders = {}, timeoutMs = EXPORT_MONITOR_WINDOW_MS, signal = null) => monitorExportStatus({
     signal,
+    beforeRequest: waitForVisiblePage,
     timeoutMs,
     sleep: abortableSleep,
     pollDelay: exportStatusPollDelay,
@@ -454,6 +469,7 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
 
   const downloadCompletedExport = async ({ resolvedResult, signal, jobId, quality, filename, delivery = 'direct' }) => {
     if (resolvedResult?.success === false) {
+      if (resolvedResult.status !== 'failed') throw new Error('Export result is unavailable. Resume this export to check again.')
       const terminalError = new Error(resolvedResult.error || 'Export completed without a usable video. Please retry.');
       terminalError.exportStatus = 'failed';
       throw terminalError;
@@ -473,7 +489,7 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
     // A browser hand-off is not proof all bytes arrived. Keep the receipt so a
     // failed/expired download can be retried without another render or debit.
     const completedReceipt = readActiveExport(currentUser?.uid, fileId);
-    if (completedReceipt) {
+    if (completedReceipt && completedReceipt.jobId === jobId) {
       storeActiveExport(currentUser?.uid, fileId, { ...completedReceipt, completed: true });
       setRecoverableExport({ ...completedReceipt, completed: true });
     }
@@ -492,16 +508,16 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
       title: 'Download started',
       description: `${getCaptionedVideoFilename(filename || originalFileName)} is ready and downloading. If it stalls, download it again with a fresh link — no new render or credit.`,
       duration: 20000,
-      action: completedReceipt
-        ? <ToastAction aria-label="Download the video again" onClick={() => handleResumeExport()}>Download again</ToastAction>
+      action: completedReceipt && completedReceipt.jobId === jobId
+        ? <ToastAction aria-label="Download the video again" onClick={() => handleResumeExport('direct', completedReceipt)}>Download again</ToastAction>
         : undefined,
     });
     Promise.resolve().then(() => refreshUserData?.()).catch(() => {});
     await new Promise(resolve => setTimeout(resolve, 1000));
   };
 
-  const handleResumeExport = async (delivery = 'direct') => {
-    const receipt = recoverableExport || readActiveExport(currentUser?.uid, fileId);
+  const handleResumeExport = async (delivery = 'direct', selectedReceipt = recoverableExport) => {
+    const receipt = selectedReceipt || readActiveExport(currentUser?.uid, fileId)
     if (!receipt?.jobId || exportInFlightRef.current) return;
     setIsExporting(true);
     exportInFlightRef.current = true;
@@ -532,12 +548,12 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
       });
     } catch (error) {
       if (error?.exportStatus === 'cancelled') {
-        removeActiveExport(currentUser?.uid, fileId);
+        removeActiveExport(currentUser?.uid, fileId, receipt.jobId)
         setRecoverableExport(null);
       }
       if (error?.name !== 'AbortError') {
-        if (error?.exportStatus === 'failed' || error?.status === 404) {
-          removeActiveExport(currentUser?.uid, fileId);
+        if (['failed', 'missing'].includes(error?.exportStatus) || isMissingExport(error)) {
+          removeActiveExport(currentUser?.uid, fileId, receipt.jobId)
           setRecoverableExport(null);
         }
         const planKind = getPlanLimitErrorKind(error);
@@ -569,7 +585,7 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
         headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
       });
       if (result?.status !== 'cancelled') throw new Error('The queued export could not be cancelled.');
-      removeActiveExport(currentUser?.uid, fileId);
+      removeActiveExport(currentUser?.uid, fileId, activeExportJobId)
       setRecoverableExport(null);
       setActiveExportStatus('cancelled');
       setStatusMessage('Queued export cancelled.');
@@ -606,7 +622,10 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
 
   const handleExportVideo = async (quality) => {
     const existingReceipt = readActiveExport(currentUser?.uid, fileId);
-    if (existingReceipt && !existingReceipt.completed) { await handleResumeExport(); return }
+    if (existingReceipt && !existingReceipt.completed) {
+      await handleResumeExport('direct', existingReceipt)
+      return
+    }
     if (sourceUnavailable) { toast({ title: 'Relink the source video before rendering', description: 'Subtitle downloads remain available.' }); return }
     if (exportInFlightRef.current) {
       toast({
@@ -1013,7 +1032,7 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
     } catch (error) {
       // Cancelled exports are not failures — skip failure analytics and toasts.
       if (error?.exportStatus === 'cancelled') {
-        removeActiveExport(currentUser?.uid, fileId);
+        removeActiveExport(currentUser?.uid, fileId, acceptedExportJobId)
         setRecoverableExport(null);
       }
       if (error?.name === 'AbortError') return;
@@ -1034,14 +1053,14 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
       // generic failure toast.
       if (planKind) {
         if (error?.exportStatus === 'failed') {
-          removeActiveExport(currentUser?.uid, fileId);
+          removeActiveExport(currentUser?.uid, fileId, acceptedExportJobId)
           setRecoverableExport(null);
         }
         handlePlanLimitError(planKind, error);
         return;
       }
-      if (error?.exportStatus === 'failed') {
-        removeActiveExport(currentUser?.uid, fileId);
+      if (['failed', 'missing'].includes(error?.exportStatus) || isMissingExport(error)) {
+        removeActiveExport(currentUser?.uid, fileId, acceptedExportJobId)
         setRecoverableExport(null);
       }
       if (isSourceExpiredError(error)) {

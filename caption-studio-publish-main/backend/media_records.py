@@ -11,6 +11,7 @@ import json
 import math
 import os
 import pathlib
+import tempfile
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -362,12 +363,38 @@ def _build_process_cache_path(media_hash: str, language: str, min_words: int, ma
     return os.path.join(settings.TRANSCRIPTION_CACHE_DIR, f"{key_hash}.json")
 
 
+def _cache_transcript_locally(cache_path, result, expires):
+    """Keep the original deadline across workers and publish only complete files."""
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(cache_path),
+                                         delete=False) as scratch:
+            temp_path = scratch.name
+            json.dump({"expires": expires, "result": result}, scratch)
+        created = expires - settings.TRANSCRIPTION_CACHE_RETENTION_HOURS * 3600
+        os.utime(temp_path, (created, created))
+        os.replace(temp_path, cache_path)
+        temp_path = None
+    except OSError as error:
+        observability._json_log("warning", "transcription_cache_write_failed", error_type=type(error).__name__)
+    finally:
+        if temp_path:
+            try:
+                pathlib.Path(temp_path).unlink(missing_ok=True)
+            except OSError as error:
+                observability._json_log("warning", "transcription_cache_cleanup_failed", error_type=type(error).__name__)
+
+
 def _read_transcription_cache(cache_path: str) -> Optional[Dict[str, Any]]:
     if not cache_path:
         return None
     try:
         with open(cache_path, "r", encoding="utf-8") as f:
-            return json.load(f)
+            cached = json.load(f)
+        # Legacy files have no trustworthy creation time after a shared hit.
+        if (isinstance(cached, dict) and isinstance(cached.get("result"), dict)
+                and time.time() < float(cached.get("expires", 0))):
+            return cached["result"]
     except FileNotFoundError:
         pass
     except Exception as error:
@@ -383,7 +410,10 @@ def _read_transcription_cache(cache_path: str) -> Optional[Dict[str, Any]]:
         row = snap.to_dict() or {}
         expire_at = row.get("expire_at")
         # Firestore TTL deletion can lag, so expiry is enforced on read too.
-        if isinstance(expire_at, datetime) and expire_at.replace(tzinfo=expire_at.tzinfo or timezone.utc) <= datetime.now(timezone.utc):
+        if not isinstance(expire_at, datetime):
+            return None
+        expires = expire_at.replace(tzinfo=expire_at.tzinfo or timezone.utc).timestamp()
+        if expires <= time.time():
             return None
         result = json.loads(row.get("payload") or "null")
         if not isinstance(result, dict):
@@ -391,11 +421,7 @@ def _read_transcription_cache(cache_path: str) -> Optional[Dict[str, Any]]:
     except Exception as error:
         observability._json_log("warning", "transcription_cache_shared_read_failed", error_type=type(error).__name__)
         return None
-    try:
-        with open(cache_path, "w", encoding="utf-8") as f:
-            json.dump(result, f)
-    except Exception:
-        pass
+    _cache_transcript_locally(cache_path, result, expires)
     return result
 
 
@@ -403,11 +429,8 @@ def _write_transcription_cache(cache_path: str, result: Dict[str, Any]) -> None:
     if not cache_path:
         return
     payload = json.dumps(result)
-    try:
-        with open(cache_path, "w", encoding="utf-8") as f:
-            f.write(payload)
-    except Exception as e:
-        observability._json_log("warning", "transcription_cache_write_failed", error=str(e))
+    expires = datetime.now(timezone.utc) + timedelta(hours=settings.TRANSCRIPTION_CACHE_RETENTION_HOURS)
+    _cache_transcript_locally(cache_path, result, expires.timestamp())
     db = firebase_admin_setup.get_db()
     if not db or len(payload.encode("utf-8")) > settings.TRANSCRIPTION_CACHE_MAX_BYTES:
         return
@@ -415,7 +438,7 @@ def _write_transcription_cache(cache_path: str, result: Dict[str, Any]) -> None:
         db.collection(settings.TRANSCRIPTION_CACHE_COLLECTION).document(pathlib.Path(cache_path).stem).set({
             "payload": payload,
             "created_at": observability._utcnow().isoformat() + "Z",
-            "expire_at": datetime.now(timezone.utc) + timedelta(hours=settings.TRANSCRIPTION_CACHE_RETENTION_HOURS),
+            "expire_at": expires,
         })
     except Exception as error:
         observability._json_log("warning", "transcription_cache_shared_write_failed", error_type=type(error).__name__)

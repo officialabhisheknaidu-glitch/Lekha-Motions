@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import vm from 'node:vm'
+import { waitForVisiblePage } from '../src/lib/pageVisibility.js'
 
 // Execute the actual recovery functions with only the network and analytics
 // dependencies replaced. No browser, provider calls, or real retry delays.
@@ -13,6 +14,7 @@ async function loadRecovery(file, exportedName, request, origin = 'http://localh
     apiRequest: request,
     getClientContext: (value) => value,
     trackAnalytics: () => {},
+    waitForVisiblePage,
     setTimeout,
     FormData,
     crypto: globalThis.crypto,
@@ -54,7 +56,7 @@ const pendingRecovery = await loadRecovery('../src/lib/resilientProcess.js', 'pr
   pendingCalls += 1
   return pendingCalls === 1 ? { success: true, pending: true, job_id: 'durable-job' } : { success: true, captions: [{ text: 'recovered' }] }
 })
-assert.equal((await pendingRecovery({ file_id: 'fixture' }, { pollDelayMs: 0 })).captions[0].text, 'recovered')
+assert.equal((await pendingRecovery({ file_id: 'fixture' }, { pollDelayMs: 0, retryDelaysMs: [] })).captions[0].text, 'recovered')
 assert.equal(pendingCalls, 2, 'durable 202 responses must be polled before returning captions')
 const cases = [
   ['upload', '../src/lib/resilientUpload.js', 'uploadFileWithRecovery', file],

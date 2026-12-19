@@ -31,6 +31,8 @@ jobs:
       - name: Check validating DNS resolvers and customer-facing API
         env:
           SYNTHETIC_BASE_URL: https://api.lekhacaptions.com
+          SYNTHETIC_SITE_URL: https://lekhacaptions.com
+          SYNTHETIC_MAIL_DOMAIN: lekhacaptions.com
           SYNTHETIC_DNS_HOSTS: lekhacaptions.com,app.lekhacaptions.com,api.lekhacaptions.com
           SYNTHETIC_TIMEOUT_MS: 15000
           SYNTHETIC_MAX_LATENCY_MS: 10000

@@ -35,9 +35,6 @@ const sanitizedLegacyTemplateHtml = sanitizeTemplateHtml(legacyTemplateHtml);
 const lcTemplateHtmlSets = [lcTemplateHtml2, lcTemplateHtml3, lcTemplateHtml4, lcTemplateHtml5, lcStudioTemplateHtml, lcPicksTemplateHtml];
 const sanitizedLcTemplateHtml = lcTemplateHtmlSets.map(sanitizeTemplateHtml);
 const LC_FONT_LINKS = `
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,500;0,600;0,700;0,800;0,900;1,600&family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,700&family=Great+Vibes&display=swap" rel="stylesheet">
   <link href="${STUDIO_TEMPLATE_FONT_URL}" rel="stylesheet">
 `;
 // Studio set (style 4): one muted accent per template, set in its asset.

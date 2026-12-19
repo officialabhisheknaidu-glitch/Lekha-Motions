@@ -50,8 +50,8 @@ SECURITY_CSP = (
     "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com "
     "https://*.firebaseapp.com https://*.razorpay.com; "
     "img-src 'self' data: blob: https:; media-src 'self' blob: https:; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src 'self' data: https://fonts.gstatic.com"
+    "style-src 'self' 'unsafe-inline'; "
+    "font-src 'self' data:"
 )
 
 # Runtime mode is security-sensitive. Never infer a permissive development mode
@@ -280,7 +280,7 @@ ENFORCE_TENANT_ISOLATION = os.environ.get(
     "ENFORCE_TENANT_ISOLATION", "1" if _IS_PRODUCTION else "0"
 ) == "1"
 ENABLE_PROGRESSIVE_DELIVERY = os.environ.get("ENABLE_PROGRESSIVE_DELIVERY", "1") == "1"
-REQUIRE_PAYMENT_IDEMPOTENCY = os.environ.get("REQUIRE_PAYMENT_IDEMPOTENCY", "1") == "1"
+REQUIRE_PAYMENT_IDEMPOTENCY = _IS_PRODUCTION or os.environ.get("REQUIRE_PAYMENT_IDEMPOTENCY", "1") == "1"
 # Rate limiting and payment idempotency fall back to per-process in-memory state
 # when Redis is absent. That is unsafe across multiple instances (limits become
 # per-instance and bypassable), so production requires Redis unless this escape
@@ -415,6 +415,9 @@ RESERVED_SERVER_ANALYTICS_EVENTS = frozenset({
     "upload_rejected_daily_quota",
     "upload_discarded",
     "account_signup",
+    "repeat_export",
+    "repeat_plan_purchase",
+    "topup_purchase",
     "account_activation",
     "upload_success",
     "export_success",
@@ -453,7 +456,8 @@ CLIENT_ANALYTICS_EVENTS = frozenset({
     "funnel.upload.transport_failed",
     "funnel.upload.transport_success",
     "perf.cls",
-    "perf.inp_candidate",
+    "perf.inp",
+    "perf.inp_candidate",  # Older clients report raw event durations.
     "perf.lcp",
     "template.applied",
 })

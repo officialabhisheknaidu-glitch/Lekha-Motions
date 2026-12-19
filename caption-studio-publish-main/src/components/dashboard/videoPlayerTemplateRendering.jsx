@@ -145,8 +145,7 @@ export const sidebarLcTemplateHtml = [
   sidebarLcStudioTemplateHtml,
   sidebarLcPicksTemplateHtml,
 ].join('\n');
-export const LC_TEMPLATE_FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,500;0,600;0,700;0,800;0,900;1,600&family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,700&family=Great+Vibes&display=swap');
-@import url('${STUDIO_TEMPLATE_FONT_URL}');`;
+export const LC_TEMPLATE_FONT_IMPORT = `@import url('${STUDIO_TEMPLATE_FONT_URL}');`;
 
 
 export function isRecreatedAdvancedTemplateId(templateId) {

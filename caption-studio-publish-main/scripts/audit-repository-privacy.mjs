@@ -20,10 +20,18 @@ const isAllowedEmailDomain = (domain) => allowedEmailDomains.has(domain)
   || domain === 'developer.gserviceaccount.com'
   || domain.endsWith('.iam.gserviceaccount.com')
 
+// An old header-injection regression used this literal reserved .test address.
+// Keep this exception to that exact synthetic value and fixture path; neither
+// real addresses elsewhere nor commit-author metadata are exempted.
+const isHistoricalEmailFixture = (location, value) =>
+  /(?:^|\/)backend\/tests\/test_transactional_email\.py$/.test(location)
+  && value.toLowerCase() === ['x', 'evil.test'].join('@')
+
 const secretPatterns = [
-  ['private-key', /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g],
+  ['private-key', /-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/g],
   ['aws-access-key', /AKIA[0-9A-Z]{16}/g],
-  ['github-token', /gh[opusr]_[A-Za-z0-9_]{30,}/g],
+  ['github-token', /(?:gh[opusr]_|github_pat_)[A-Za-z0-9_]{30,}/g],
+  ['google-api-key', /AIza[A-Za-z0-9_-]{35}/g],
   ['slack-token', /xox[baprs]-[A-Za-z0-9-]{20,}/g],
   ['razorpay-live-key', /rzp_live_[A-Za-z0-9]{8,}/g],
   ['openai-style-key', /sk-[A-Za-z0-9_-]{32,}/g],
@@ -49,7 +57,7 @@ function inspectText(text, location, revision, findings) {
   text = text.replace(/data:[^\s,;]+(?:;[^\s,]*)?;base64,[A-Za-z0-9+/=]+/g, '')
   for (const match of text.matchAll(emailPattern)) {
     const domain = String(match[1] || '').toLowerCase()
-    if (!isAllowedEmailDomain(domain)) {
+    if (!isAllowedEmailDomain(domain) && !isHistoricalEmailFixture(location, match[0])) {
       findings.push({ category: 'personal-email', location, revision, fingerprint: fingerprint(match[0].toLowerCase()) })
     }
   }
@@ -112,7 +120,7 @@ function scanRevision(revision, findings) {
   for (const batch of batches) {
     scanMatches(revision, '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}', fresh, batch)
     scanMatches(revision,
-      '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[opusr]_[A-Za-z0-9_]{30,}|xox[baprs]-[A-Za-z0-9-]{20,}|rzp_live_[A-Za-z0-9]{8,}|sk-[A-Za-z0-9_-]{32,}',
+      '-----BEGIN (RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|AIza[A-Za-z0-9_-]{35}|AKIA[0-9A-Z]{16}|(gh[opusr]_|github_pat_)[A-Za-z0-9_]{30,}|xox[baprs]-[A-Za-z0-9-]{20,}|rzp_live_[A-Za-z0-9]{8,}|sk-[A-Za-z0-9_-]{32,}',
       fresh, batch)
   }
   const byPath = new Map([...unseen.values()].map((entry) => [entry.location, entry.blob]))
@@ -138,12 +146,18 @@ const findings = []
 
 for (const revision of revisions) scanRevision(revision, findings)
 
+const trackedFiles = new Set(git(['ls-files', '--cached', '-z']).split('\0').filter(Boolean))
 const worktreeFiles = git(['ls-files', '--cached', '--others', '--exclude-standard', '-z'])
   .split('\0')
   .filter(Boolean)
 for (const name of worktreeFiles) {
-  if (/^(?:node_modules|dist|coverage|test-results|playwright-report)\//.test(name)) continue
+  // Ignore generated/untracked dependencies at any nesting level. Tracked
+  // files remain in scope even inside a directory named node_modules.
+  if (!trackedFiles.has(name) && /(?:^|\/)(?:node_modules|dist|coverage|test-results|playwright-report|test-artifacts)\//.test(name)) continue
   const absolutePath = path.join(gitRoot, name)
+  if (trackedFiles.has(name) && /(?:^|\/)(?:\.env(?:\..*)?|service-account.*\.json|.*firebase-adminsdk.*\.json|.*\.(?:pfx|p12|pem|key))$/i.test(name) && !name.endsWith('.example')) {
+    findings.push({ category: 'credential-file', revision: 'WORKTREE', location: name, fingerprint: fingerprint(name) })
+  }
   let text = ''
   try {
     const bytes = fs.readFileSync(absolutePath)
@@ -175,7 +189,30 @@ for (const finding of findings) {
   const key = `${finding.category}\0${finding.location}\0${finding.revision}\0${finding.fingerprint}`
   unique.set(key, finding)
 }
-const allFindings = [...unique.values()]
+// Font license author credits are distributed verbatim. Check the path after
+// expanding cached blobs so a copy elsewhere still triggers review.
+const editorLicenseCredits = new Set([
+  '1430562b3099',
+  '1b478f39a777',
+  '2bd67f75fb2b',
+  '3829459cf1bf',
+  '4b15e9241bec',
+  '510b1645e362',
+  '60fe7e576cbd',
+  '63b022b054c7',
+  '66ef88397c70',
+  '685f3e2e2160',
+  '75de6ed4cc0b',
+  'd7c4201e0cc7',
+  'daa939158e83',
+  'dfbf1991d6ca',
+  'eda5b2aa0adb',
+])
+const allFindings = [...unique.values()].filter(finding => !(
+  finding.category === 'personal-email' &&
+  /(?:^|\/)public\/fonts\/editor\/LICENSES\.txt$/.test(finding.location) &&
+  editorLicenseCredits.has(finding.fingerprint)
+))
 const currentFindings = allFindings.filter((finding) => finding.revision === 'WORKTREE')
 const historicalFindings = allFindings.filter((finding) => finding.revision !== 'WORKTREE')
 
@@ -210,6 +247,11 @@ for (const [category, summary] of [...byCategory.entries()].sort()) {
   if (category === 'personal-email') {
     for (const location of [...summary.locations].sort()) console.log(`    - ${location}`)
   }
+  if (category === 'author-email-metadata') {
+    for (const finding of allFindings.filter((item) => item.category === category)) {
+      console.log(`    - commit ${finding.revision.slice(0, 12)}, fingerprint ${finding.fingerprint}`)
+    }
+  }
 }
 
 if (currentFindings.some((finding) => finding.category !== 'author-email-metadata')) {
@@ -221,11 +263,11 @@ if (decision.decision_status !== 'approved') {
   console.error('Repository privacy audit failed: repository visibility/history decision is still pending.')
   process.exit(1)
 }
-if (!['private', 'public_rewritten'].includes(decision.approved_visibility)) {
-  console.error('Repository privacy audit failed: approved visibility must be private or public_rewritten.')
+if (!['private', 'public', 'public_rewritten'].includes(decision.approved_visibility)) {
+  console.error('Repository privacy audit failed: approved visibility must be private, public or public_rewritten.')
   process.exit(1)
 }
-if (decision.approved_visibility === 'public_rewritten' && historicalFindings.length) {
+if (decision.approved_visibility !== 'private' && historicalFindings.length) {
   console.error('Repository privacy audit failed: public history still contains privacy findings.')
   process.exit(1)
 }

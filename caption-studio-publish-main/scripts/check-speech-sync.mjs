@@ -64,9 +64,7 @@ const seek = async time => {
   await page.waitForFunction(next => Math.abs(document.querySelector('video[data-lekha-player]').currentTime - next) < 0.02, {}, time)
 }
 try {
-  await page.goto(origin)
-  await page.goto('about:blank') // let the preceding page finish its unload save
-  await page.goto(origin)
+  await page.goto(new URL('/robots.txt', origin).href)
   await page.evaluate(value => localStorage.setItem('captionEditorState', JSON.stringify(value)), draft)
   await page.goto(`${origin}?restoreSession=1`)
   await page.waitForFunction(() => document.querySelector('video[data-lekha-player]')?.readyState >= 2)

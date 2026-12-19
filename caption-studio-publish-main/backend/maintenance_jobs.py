@@ -101,7 +101,7 @@ def cleanup_local_media_artifacts(now: float = None) -> Dict[str, int]:
             observability._json_log("warning", "janitor_error", error=str(e), scope="tmp_ass")
             metrics["errors"] += 1
 
-    # Clean caches/dead letter files older than 7 days.
+    # Local transcripts have the same retention as shared transcripts.
     for root_dir in [settings.TRANSCRIPTION_CACHE_DIR, settings.RENDER_CACHE_DIR, settings.DEAD_LETTER_DIR]:
         if not os.path.exists(root_dir):
             continue
@@ -111,7 +111,9 @@ def cleanup_local_media_artifacts(now: float = None) -> Dict[str, int]:
                 continue
             try:
                 age = now - os.stat(filepath).st_mtime
-                if age > 7 * 86400:
+                lifetime = (settings.TRANSCRIPTION_CACHE_RETENTION_HOURS * 3600
+                            if root_dir == settings.TRANSCRIPTION_CACHE_DIR else 7 * 86400)
+                if age >= lifetime:
                     os.remove(filepath)
                     metrics["cache_deleted"] += 1
             except Exception as e:

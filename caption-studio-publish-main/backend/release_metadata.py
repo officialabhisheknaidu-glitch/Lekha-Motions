@@ -1,4 +1,5 @@
 """Public release identity only; no hostnames, secrets, or account identifiers."""
+import json
 import os
 import re
 from datetime import datetime
@@ -15,6 +16,18 @@ def apply_platform_release_defaults(env=os.environ):
     records its own build time, so the owner never has to maintain these by hand.
     """
     sha = str(env.get("RAILWAY_GIT_COMMIT_SHA") or "").strip()
+    # A CLI upload has no Git integration. Use only the public identity fields
+    # from the packaged release batch, never arbitrary environment variables.
+    batch_path = BUILD_TIME_FILE.with_name(".release-batch.json")
+    if not env.get("APP_RELEASE") and not sha and batch_path.is_file():
+        batch = json.loads(batch_path.read_text(encoding="utf-8"))
+        sha = batch["release"]
+        if (batch.get("schema_version") != 1 or batch.get("environment") != "production"
+                or not re.fullmatch(r"[a-f0-9]{40}", sha)
+                or batch.get("release_version") != f"git-{sha[:12]}"):
+            raise ValueError("Invalid packaged release identity")
+        datetime.fromisoformat(batch["built_at"].replace("Z", "+00:00"))
+        env["APP_BUILD_TIME"] = batch["built_at"]
     if not str(env.get("APP_RELEASE") or "").strip() and re.fullmatch(r"[a-fA-F0-9]{40}", sha):
         env["APP_RELEASE"] = sha.lower()
     release = str(env.get("APP_RELEASE") or "").strip()

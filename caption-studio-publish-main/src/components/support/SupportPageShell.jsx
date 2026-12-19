@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { BusinessFooter } from './BusinessDetails'
 import { ArrowUpRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import CaptionStudioLogo from '@/components/dashboard/CaptionStudioLogo';
@@ -103,6 +104,11 @@ export default function SupportPageShell({
             transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
             className="max-w-4xl"
           >
+            <nav aria-label="Breadcrumb" className="mb-5 flex gap-2 text-sm text-white/75">
+              <Link to="/" className="underline underline-offset-4">Home</Link>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">{navItems.find(item => item.key === active)?.label || title}</span>
+            </nav>
             <div className="mb-7 flex items-center gap-3">
               <span className="h-px w-10" style={{ backgroundColor: accent }} />
               <span className="text-xs font-semibold uppercase tracking-[0.24em]" style={{ color: accent }}>
@@ -142,6 +148,7 @@ export default function SupportPageShell({
             ))}
           </ul></nav>
         </div>
+        <BusinessFooter />
       </footer>
     </div>
   );

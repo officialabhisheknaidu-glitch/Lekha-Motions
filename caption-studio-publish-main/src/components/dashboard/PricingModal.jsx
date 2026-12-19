@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Check, Crown, Zap, Star, Loader2 } from 'lucide-react'
+import { createIdempotencyKey, loadRazorpayScript, useCheckoutSession } from '@/lib/checkout'
 import { auth } from '@/lib/firebase'
 import { useAuth } from '@/lib/AuthContext'
 import { toast } from '@/components/ui/use-toast'
@@ -18,38 +19,6 @@ import planCatalog from '../../../shared/planCatalog.json'
 import { getPreferredBillingCurrency, saveBillingCurrency, formatBillingPrice, followVisitorBillingCurrency } from '../../../shared/billingCurrency'
 
 const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || ''
-
-const loadRazorpayScript = () => new Promise((resolve, reject) => {
-  if (window.Razorpay) {
-    resolve(true)
-    return
-  }
-
-  const existingScript = document.querySelector('script[data-razorpay-checkout]')
-  const script = existingScript || document.createElement('script')
-  const timeout = window.setTimeout(() => {
-    if (!existingScript) script.remove()
-    reject(new Error('Payment checkout took too long to load. Check your connection and try again.'))
-  }, 10000)
-
-  script.onload = () => {
-    window.clearTimeout(timeout)
-    if (window.Razorpay) resolve(true)
-    else reject(new Error('Payment checkout did not initialize. Please refresh and try again.'))
-  }
-  script.onerror = () => {
-    window.clearTimeout(timeout)
-    if (!existingScript) script.remove()
-    reject(new Error('Payment checkout could not load. Check your connection and try again.'))
-  }
-
-  if (!existingScript) {
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js'
-    script.async = true
-    script.dataset.razorpayCheckout = 'true'
-    document.head.appendChild(script)
-  }
-})
 
 function getDiscountPercent(monthlyMinor, yearlyMinor) {
   const baseline = monthlyMinor * 12
@@ -88,8 +57,8 @@ const plans = [
     monthlyUsdCents: planCatalog.creator.usd_cents, yearlyUsdCents: planCatalog.creator_yearly.usd_cents,
     credits: planCatalog.creator.credits,
     icon: Crown,
-    description: 'Best value for serious creators',
-    popular: true,
+    description: 'For creators who translate videos',
+    featured: true,
     features: [
       '45 video credits / month',
       'Max 3 min per video',
@@ -152,19 +121,6 @@ const TOPUP_MAP = {
   pro_yearly: topupOffer('topup_pro'),
 }
 
-function createIdempotencyKey(scope, planId) {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return `${scope}:${planId}:${crypto.randomUUID()}`
-  }
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    const arr = new Uint8Array(16)
-    crypto.getRandomValues(arr)
-    const hex = Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('')
-    return `${scope}:${planId}:${hex}`
-  }
-  throw new Error('Secure random number generation is unavailable. Payment cannot be started safely.')
-}
-
 export default function PricingModal({ isOpen, onClose, onSelectPlan, user, message, userData = null }) {
   const [processingPlan, setProcessingPlan] = useState(null)
   const [billing, setBilling] = useState('yearly')
@@ -200,98 +156,67 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
     }
   }
 
-  useEffect(() => {
-    loadRazorpayScript().catch(() => {})
-  }, [])
-
+  const beginCheckout = useCheckoutSession(user, isOpen)
+  useEffect(() => { setProcessingPlan(null) }, [isOpen, user])
   useEffect(() => followVisitorBillingCurrency(setBillingCurrency), [])
 
-  const handlePayment = async (plan) => {
-    setProcessingPlan(plan.id)
+  const handlePayment = async (plan, isTopup = false) => {
+    if (processingPlan) return
+    const currentUser = user || auth.currentUser
+    const session = beginCheckout(auth, currentUser)
+    if (!session.canOpen()) {
+      toast({ variant: 'destructive', title: 'Login required', description: 'Please log in before purchasing.' })
+      return
+    }
+    const planId = isTopup ? plan.plan_id : billing === 'yearly' ? `${plan.id}_yearly` : plan.id
+    const amount = isTopup ? topupMinor(plan) : planMinor(plan, billing)
+    const description = isTopup ? `Top-up · ${plan.credits} credits` : `${plan.name} Plan${billing === 'yearly' ? ' · Yearly' : ''}`
+    setProcessingPlan(isTopup ? planId : plan.id)
     try {
-      const planId = billing === 'yearly' ? `${plan.id}_yearly` : plan.id
       await loadRazorpayScript()
-      if (!window.Razorpay) {
-        toast({ variant: 'destructive', title: 'Payment system unavailable', description: 'Please refresh and try again.' })
-        setProcessingPlan(null)
-        return
-      }
-
-      const currentUser = user || auth.currentUser
-      if (!currentUser) {
-        toast({ variant: 'destructive', title: 'Login required', description: 'Please log in first to purchase a plan.' })
-        setProcessingPlan(null)
-        return
-      }
-
-      const idToken = typeof currentUser.getIdToken === 'function'
-        ? await currentUser.getIdToken(true)
-        : ''
-      const paymentAttemptKey = createIdempotencyKey('plan', planId)
-
-      const createOrder = async (token) => apiRequest('/api/create-order', {
+      if (!session.canOpen()) return
+      const idToken = await currentUser.getIdToken(true)
+      if (!session.canOpen()) return
+      const paymentAttemptKey = createIdempotencyKey(isTopup ? 'topup' : 'plan', planId)
+      const orderData = await apiRequest('/api/create-order', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({
           plan_id: planId,
-          id_token: token,
+          id_token: idToken,
           currency: billingCurrency,
           idempotency_key: paymentAttemptKey,
         }),
       })
-
-      let orderData = null
-      try {
-        const parsed = await createOrder(idToken)
-        if (parsed.success && parsed.order?.id) orderData = parsed
-        else throw new Error(parsed.error || 'Failed to create order')
-      } catch (fetchErr) {
-        console.warn('Backend order creation failed', fetchErr)
-        throw fetchErr
-      }
-
-      if (!orderData?.order?.id) {
-        throw new Error('Unable to create a secure payment order. Please try again.')
-      }
-      if (!Number.isSafeInteger(orderData.order.amount) || orderData.order.amount !== planMinor(plan, billing) || orderData.order.currency !== billingCurrency) {
+      if (!session.canOpen()) return
+      const { order } = orderData
+      if (!orderData.success || !order?.id) throw new Error(orderData.error || 'Unable to create a secure payment order.')
+      if (!Number.isSafeInteger(order.amount) || order.amount !== amount || order.currency !== billingCurrency) {
         throw new Error('Payment order returned an invalid amount or currency.')
       }
+      const key = orderData.key_id || RAZORPAY_KEY_ID
+      if (!key) throw new Error('Payment checkout is unavailable. Please contact support.')
 
-      onClose()
-
-      // Razorpay does not invoke `handler` when checkout is closed before it
-      // confirms a payment. Keep a local outcome flag for explicit feedback.
       let checkoutResolved = false
-
-      const keyToUse = orderData.key_id || RAZORPAY_KEY_ID
-      if (!keyToUse) {
-        throw new Error('Razorpay payment key is not set. Please configure VITE_RAZORPAY_KEY_ID.')
-      }
-
-      const options = {
-        key: keyToUse,
-        amount: orderData.order.amount,
-        currency: orderData.order.currency,
+      const rzp = new window.Razorpay({
+        key,
+        amount: order.amount,
+        currency: order.currency,
         name: 'Lekha Captions',
-        description: `${plan.name} Plan${billing === 'yearly' ? ' · Yearly' : ''}`,
-        order_id: orderData.order.id,
-        handler: async (response) => {
+        description,
+        order_id: order.id,
+        prefill: { name: currentUser.displayName || '', email: currentUser.email || '' },
+        theme: { color: '#F5A623' },
+        handler: async response => {
+          session.release()
+          if (!session.sameAccount()) return
           checkoutResolved = true
           try {
-            // Razorpay checkout can stay open long enough for the pre-checkout
-            // token to expire — mint a fresh one for verification.
-            const verifyToken = typeof currentUser.getIdToken === 'function'
-              ? await currentUser.getIdToken(true)
-              : idToken
+            const verifyToken = await currentUser.getIdToken(true)
+            if (!session.sameAccount()) return
             const verifyData = await apiRequest('/api/verify-payment', {
               method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${verifyToken}`,
-              },
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${verifyToken}` },
               body: JSON.stringify({
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
@@ -301,52 +226,49 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
                 idempotency_key: paymentAttemptKey,
               }),
             })
+            if (!session.sameAccount()) return
             if (verifyData.success) {
-              toast({ title: 'Payment successful', description: `${verifyData.credits_added} credits added.` })
-              if (onSelectPlan) onSelectPlan(planId)
-              // No page reload: the user may have unsaved captions in the
-              // editor (upgrading mid-edit is the common path). Refreshing
-              // userData updates credits/plan gating in place.
+              const alreadyApplied = verifyData.duplicate || verifyData.idempotent_replay
+              toast({
+                title: isTopup ? 'Top-up successful' : 'Payment successful',
+                description: alreadyApplied ? 'This payment was already applied to your account.'
+                  : Number.isFinite(verifyData.credits_added) ? `${verifyData.credits_added} credits added.` : 'Payment confirmed.',
+              })
+              if (!isTopup) onSelectPlan?.(planId)
               await refreshAfterVerifiedPayment()
             } else {
               toast({ variant: 'destructive', title: 'Payment verification failed', description: 'Please contact support.' })
             }
-          } catch (e) {
-            console.error('Payment verification pending:', e)
-            toast({
-              title: 'Payment received',
-              description: 'Verification is pending. Credits will be applied by payment reconciliation.',
+          } catch {
+            if (session.sameAccount()) toast({
+              title: 'Payment verification pending',
+              description: 'Check your account before retrying. If debited, contact support with your payment ID.',
             })
-          } finally {
-            setProcessingPlan(null)
           }
         },
-        prefill: { name: user?.displayName || '', email: user?.email || '' },
-        theme: { color: '#F5A623' },
         modal: {
           ondismiss: () => {
-            if (!checkoutResolved) {
+            session.release()
+            if (!checkoutResolved && session.sameAccount()) {
               toast({
                 variant: 'destructive',
                 title: 'Payment not completed',
                 description: 'Razorpay did not confirm this payment. If your bank was debited, do not retry and contact support with the Razorpay payment ID.',
               })
             }
-            setProcessingPlan(null)
           },
         },
-      }
-
-      const rzp = new window.Razorpay(options)
-      rzp.on('payment.failed', (resp) => {
-        checkoutResolved = true
-        toast({ variant: 'destructive', title: 'Payment failed', description: resp.error?.description || 'Unknown error' })
-        setProcessingPlan(null)
       })
-      rzp.open()
+      rzp.on('payment.failed', resp => {
+        checkoutResolved = true
+        if (session.sameAccount()) toast({ variant: 'destructive', title: 'Payment failed', description: resp.error?.description || 'Unknown error' })
+      })
+      onClose()
+      session.show(rzp)
     } catch (error) {
-      notifyApiError(error, 'Payment error')
-      setProcessingPlan(null)
+      if (session.sameAccount()) notifyApiError(error, 'Payment error')
+    } finally {
+      if (session.canOpen()) setProcessingPlan(null)
     }
   }
 
@@ -380,128 +302,13 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
     }
   }
 
-  const handleTopup = async (topup) => {
-    setProcessingPlan(topup.plan_id)
-    const topupCurrency = billingCurrency
-    const expectedTopupMinor = topupMinor(topup)
-    try {
-      await loadRazorpayScript()
-      if (!window.Razorpay) {
-        toast({ variant: 'destructive', title: 'Payment system unavailable' })
-        setProcessingPlan(null)
-        return
-      }
-      const currentUser = user || auth.currentUser
-      if (!currentUser) {
-        toast({ variant: 'destructive', title: 'Login required', description: 'Please log in first.' })
-        setProcessingPlan(null)
-        return
-      }
-      const idToken = await currentUser.getIdToken(true)
-      const paymentAttemptKey = createIdempotencyKey('topup', topup.plan_id)
-      const orderData = await apiRequest('/api/create-order', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          plan_id: topup.plan_id,
-          id_token: idToken,
-          currency: topupCurrency,
-          idempotency_key: paymentAttemptKey,
-        }),
-      })
-      if (!orderData.success) throw new Error(orderData.error || 'Failed to create top-up order')
-      if (!orderData.order?.id) throw new Error('Unable to create a secure top-up order. Please try again.')
-      onClose()
-      const keyToUse = orderData.key_id || RAZORPAY_KEY_ID
-      if (!keyToUse) {
-        throw new Error('Razorpay payment key is not set. Please configure VITE_RAZORPAY_KEY_ID.')
-      }
-      if (!Number.isSafeInteger(orderData.order.amount) || orderData.order.amount !== expectedTopupMinor || orderData.order.currency !== topupCurrency) {
-        throw new Error('Top-up order returned an invalid amount or currency.')
-      }
-      let checkoutResolved = false
-      const options = {
-        key: keyToUse,
-        amount: orderData.order.amount,
-        currency: orderData.order.currency,
-        name: 'Lekha Captions',
-        description: `Top-up · ${topup.credits} credits`,
-        order_id: orderData.order.id,
-        handler: async (response) => {
-          checkoutResolved = true
-          try {
-            const verifyToken = typeof currentUser.getIdToken === 'function'
-              ? await currentUser.getIdToken(true)
-              : idToken
-            const verifyData = await apiRequest('/api/verify-payment', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${verifyToken}`,
-              },
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-                id_token: verifyToken,
-                plan_id: topup.plan_id,
-                idempotency_key: paymentAttemptKey,
-              }),
-            })
-            if (verifyData.success) {
-              toast({ title: 'Top-up successful', description: `${verifyData.credits_added} credits added.` })
-              // No page reload — see handlePayment: preserve unsaved editor work.
-              await refreshAfterVerifiedPayment()
-            } else {
-              toast({ variant: 'destructive', title: 'Top-up verification failed', description: 'Please contact support.' })
-            }
-          } catch (e) {
-            console.error('Top-up verification pending:', e)
-            toast({
-              title: 'Payment received',
-              description: 'Top-up verification is pending. Credits will be applied by payment reconciliation.',
-            })
-          }
-          finally { setProcessingPlan(null) }
-        },
-        prefill: { name: user?.displayName || '', email: user?.email || '' },
-        theme: { color: '#F5A623' },
-        modal: {
-          ondismiss: () => {
-            if (!checkoutResolved) {
-              toast({
-                variant: 'destructive',
-                title: 'Top-up payment not completed',
-                description: 'Razorpay did not confirm this payment. If your bank was debited, do not retry and contact support with the Razorpay payment ID.',
-              })
-            }
-            setProcessingPlan(null)
-          },
-        },
-      }
-      const rzp = new window.Razorpay(options)
-      rzp.on('payment.failed', (resp) => {
-        checkoutResolved = true
-        toast({ variant: 'destructive', title: 'Top-up payment failed', description: resp.error?.description || 'Unknown error' })
-        setProcessingPlan(null)
-      })
-      rzp.open()
-    } catch (error) {
-      notifyApiError(error, 'Top-up error')
-      setProcessingPlan(null)
-    }
-  }
-
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="top-[calc(50%+0.5rem)] max-h-[calc(100dvh-2rem)] max-w-[860px] overflow-y-auto overscroll-contain bg-zinc-950 border-white/10 p-6 text-white">
         <DialogHeader>
           <DialogTitle className="text-lg text-white">Choose Your Plan</DialogTitle>
           <DialogDescription className="text-gray-400">
-            Professional captions for every language and every creator
+            Compare video credits, translation and export quality
           </DialogDescription>
         </DialogHeader>
 
@@ -516,12 +323,14 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
         {/* Billing Toggle */}
         <div className="mt-2 flex w-fit items-center justify-center gap-1 rounded-full border border-white/10 bg-zinc-900 p-1 mx-auto">
           <button
+            disabled={Boolean(processingPlan)}
             onClick={() => setBilling('monthly')}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all ${billing === 'monthly' ? 'bg-white text-black' : 'text-gray-400 hover:text-white'}`}
           >
             Monthly
           </button>
           <button
+            disabled={Boolean(processingPlan)}
             onClick={() => setBilling('yearly')}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all flex items-center gap-1.5 ${billing === 'yearly' ? 'bg-white text-black' : 'text-gray-400 hover:text-white'}`}
           >
@@ -548,21 +357,21 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
                   setSelectedPlan(plan.id)
                   if (!processingPlan) handlePayment(plan)
                 }}
-                style={(plan.popular || selectedPlan === plan.id) ? {
+                style={(plan.featured || selectedPlan === plan.id) ? {
                   background: 'linear-gradient(#18181b, #18181b) padding-box, linear-gradient(135deg, #BF953F 0%, #FCF6BA 45%, #B38728 70%, #AA771C 100%) border-box',
                   border: '2px solid transparent',
                   boxShadow: '0 0 16px rgba(191,149,63,0.12)'
                 } : { border: '1px solid rgba(255,255,255,0.1)' }}
               >
-                {plan.popular && (
+                {plan.featured && (
                   <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
                     <span className="inline-flex whitespace-nowrap leading-none text-black text-[11px] font-bold px-3.5 py-1.5 rounded-full shadow-[0_6px_18px_rgba(0,0,0,0.18)]" style={{ background: 'linear-gradient(135deg, #BF953F 0%, #FCF6BA 45%, #B38728 70%, #AA771C 100%)' }}>
-                      MOST POPULAR
+                      TRANSLATION
                     </span>
                   </div>
                 )}
 
-                <div className={`w-9 h-9 rounded-lg flex items-center justify-center mb-2.5 ${plan.popular ? 'bg-white' : 'bg-white/10'}`}>
+                <div className={`w-9 h-9 rounded-lg flex items-center justify-center mb-2.5 ${plan.featured ? 'bg-white' : 'bg-white/10'}`}>
                   <Icon className="w-5 h-5 text-black" />
                 </div>
 
@@ -600,8 +409,8 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
                     e.stopPropagation()
                     handlePayment(plan)
                   }}
-                  disabled={processingPlan === plan.id}
-                  className={`mt-auto w-full py-5 font-semibold rounded-[4px] ${plan.popular
+                  disabled={Boolean(processingPlan)}
+                  className={`mt-auto w-full py-5 font-semibold rounded-[4px] ${plan.featured
                     ? 'bg-white hover:bg-gray-100 text-black'
                     : 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
                   }`}
@@ -641,9 +450,9 @@ export default function PricingModal({ isOpen, onClose, onSelectPlan, user, mess
                 <Button
                   onClick={(e) => {
                     e.stopPropagation()
-                    handleTopup(topup)
+                    handlePayment(topup, true)
                   }}
-                  disabled={processingPlan === topup.plan_id}
+                  disabled={Boolean(processingPlan)}
                   className="shrink-0 bg-white/10 hover:bg-white/20 text-white font-semibold"
                 >
                   {processingPlan === topup.plan_id ? (

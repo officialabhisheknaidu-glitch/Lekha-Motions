@@ -458,19 +458,33 @@ export const systemFonts = new Set([
 ]);
 
 // Track which weights have been loaded per font so we can load additional weights on demand
-const _loadedFontWeights = {};
+const _loadedFontWeights = Object.create(null);
 // Serialize loads per font: two concurrent loads of the same family with
 // different weights each created a link and then deleted the other's
 // still-loading link on onload — leaving weights permanently unloaded and a
 // promise that never settled.
-const _fontLoadQueues = {};
+const _fontLoadQueues = Object.create(null);
 
 export function loadGoogleFont(fontName, weights = [400, 700]) {
   if (systemFonts.has(fontName)) {
     return Promise.resolve();
   }
 
-  const safeKey = fontName.replace(/\s+/g, '-');
+  // Avoid redundant catalog fetches for families covered by the editor bundle.
+  const family = String(fontName).toLowerCase()
+  const faces = Array.from(document.fonts || []).filter(face =>
+    face.family.replace(/['"]/g, '').toLowerCase() === family && face.style === 'normal')
+  if (faces.length && weights.every(weight => faces.some(face => {
+    const [low, high = low] = face.weight.split(' ').map(Number)
+    return Number(weight) >= low && Number(weight) <= high
+  }))) return Promise.resolve()
+
+  // The app shell already includes these variable fonts.
+  if ((fontName === 'Inter' || fontName === 'Plus Jakarta Sans')
+      && Array.from(document.fonts || []).some(face => face.family.replace(/['"]/g, '') === fontName)) {
+    return Promise.resolve();
+  }
+  const safeKey = encodeURIComponent(fontName);
 
   const run = () => {
     // Compute missing weights INSIDE the queued step so it sees the state
@@ -493,14 +507,14 @@ export function loadGoogleFont(fontName, weights = [400, 700]) {
       const link = document.createElement('link');
       link.id = newLinkId;
       link.rel = 'stylesheet';
-      link.href = `https://fonts.googleapis.com/css2?family=${fontName.replace(/\s+/g, '+')}:wght@${allWeights.join(';')}&display=swap`;
+      link.href = `/fonts/catalog/family.css?family=${safeKey}:wght@${allWeights.join(';')}&display=swap`;
 
       link.onload = () => {
         // Record all weights now loaded
         _loadedFontWeights[safeKey] = new Set(allWeights);
         // Remove any older links for this font now that the new one is live
-        document.querySelectorAll(`link[id^="font-${safeKey}-"]`).forEach(el => {
-          if (el.id !== newLinkId) el.remove();
+        document.querySelectorAll('link[data-caption-font]').forEach(el => {
+          if (el.getAttribute('data-caption-font') === safeKey && el !== link) el.remove();
         });
         resolve();
       };
@@ -510,6 +524,7 @@ export function loadGoogleFont(fontName, weights = [400, 700]) {
         reject(new Error(`Failed to load font: ${fontName}`));
       };
 
+      link.dataset.captionFont = safeKey;
       document.head.appendChild(link);
     });
   };

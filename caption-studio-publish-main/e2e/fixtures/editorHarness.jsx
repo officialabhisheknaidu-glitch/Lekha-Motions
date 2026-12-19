@@ -7,6 +7,8 @@ import { testUser } from './editorAuth'
 import Dashboard from '../../src/pages/Dashboard'
 import { Toaster } from '../../src/components/ui/toaster'
 import '../../src/index.css'
+import '../../src/styles/inter.css'
+import '../../src/styles/plus-jakarta-sans.css'
 function PaymentHarness() {
   const [open, setOpen] = useState(true)
   return <><button onClick={() => setOpen(true)}>Open test checkout</button><PricingModal isOpen={open} onClose={() => setOpen(false)} user={testUser} /></>

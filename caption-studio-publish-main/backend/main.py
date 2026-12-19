@@ -11,9 +11,8 @@ except ImportError:  # Direct execution from backend/ remains supported.
 import asyncio
 import json
 import logging
+import re
 import time
-import urllib.parse
-import urllib.request
 from contextlib import asynccontextmanager
 from typing import Any, Dict
 
@@ -169,7 +168,18 @@ async def app_lifespan(_app: FastAPI):
         await shutdown_event()
 
 
-app = FastAPI(lifespan=app_lifespan)
+def _create_app():
+    # Browser attestation is not an administrator role. Keep the schema and
+    # interactive documentation unavailable in production, even to app users.
+    return FastAPI(
+        lifespan=app_lifespan,
+        openapi_url=None if settings._IS_PRODUCTION else "/openapi.json",
+        docs_url=None if settings._IS_PRODUCTION else "/docs",
+        redoc_url=None if settings._IS_PRODUCTION else "/redoc",
+    )
+
+
+app = _create_app()
 app.add_middleware(
     RailwayIdleConnectionsMiddleware,
     clients=lambda: (app_state._redis_client, app_state._rq_redis_client),
@@ -183,6 +193,11 @@ logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 async def request_logging_middleware(request: Request, call_next):
     rid = observability._request_id(request)
     request.state.request_id = rid
+    if settings._IS_PRODUCTION and not request_guards.admit_ingress(request, time.time()):
+        return request_security._apply_security_headers(JSONResponse(
+            status_code=429, content={"detail": "Too many requests. Please retry later."},
+            headers={"Retry-After": "60", "X-Request-Id": rid},
+        ))
     if request_security._app_check_required(request) and request.headers.get("x-firebase-appcheck"):
         # Firebase may synchronously fetch rotated signing keys. Keep its
         # bounded verification work outside the API event loop; health probes
@@ -277,12 +292,12 @@ async def request_logging_middleware(request: Request, call_next):
             "http_request",
             request_id=rid,
             method=request.method,
-            path=request.url.path,
+            path=getattr(request.scope.get("route"), "path", "unmatched"),
             status_code=500,
             duration_ms=elapsed_ms,
             replica_region=settings.RAILWAY_REPLICA_REGION,
             replica_id=settings.RAILWAY_REPLICA_ID,
-            error=str(e),
+            error_type=type(e).__name__,
         )
         if observability._note_firestore_error(e, scope=request.url.path):
             return request_security._apply_security_headers(JSONResponse(status_code=503, content={
@@ -314,7 +329,7 @@ async def request_logging_middleware(request: Request, call_next):
         "http_request",
         request_id=rid,
         method=request.method,
-        path=request.url.path,
+        path=getattr(request.scope.get("route"), "path", "unmatched"),
         status_code=response.status_code,
         duration_ms=elapsed_ms,
         replica_region=settings.RAILWAY_REPLICA_REGION,
@@ -338,6 +353,7 @@ if settings.SENTRY_DSN and optional_deps.SENTRY_AVAILABLE and not settings._IS_T
             release=os.environ.get("APP_RELEASE") or None,
             traces_sample_rate=float(os.environ.get("SENTRY_TRACES_SAMPLE_RATE", "0.05")),
             send_default_pii=False,
+            before_send=observability.scrub_error_event,
         )
         observability._json_log("info", "sentry_initialized", environment=settings.APP_ENV)
     except Exception as e:
@@ -355,7 +371,9 @@ observability._json_log(
 )
 
 if optional_deps.RAZORPAY_AVAILABLE and settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET:
-    app_state.rzp_client = optional_deps._razorpay_module.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
+    app_state.rzp_client = optional_deps._razorpay_module.Client(
+        session=payments_api.PaymentSession(), auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+    )
 elif optional_deps.RAZORPAY_AVAILABLE:
     observability._json_log("warning", "razorpay_credentials_missing")
 
@@ -646,30 +664,11 @@ def run_export_job_task(
 
 @app.get("/api/fonts")
 def get_google_fonts():
-    if app_state._cached_google_fonts is not None:
-        return {"fonts": app_state._cached_google_fonts}
-
-    try:
-        req = urllib.request.Request(
-            'https://fonts.google.com/metadata/fonts',
-            headers={'User-Agent': 'Mozilla/5.0'}
-        )
-        with observability._urlopen_https_only(req, timeout=10) as res:
-            raw_data = res.read().decode('utf-8')
-            # The API often prefixes with )]}' for security
-            if raw_data.startswith(")]}'"):
-                raw_data = raw_data.split('\n', 1)[1]
-            data = json.loads(raw_data)
-
-            fonts = []
-            for family in data.get('familyMetadataList', []):
-                fonts.append({"family": family.get("family")})
-
-            app_state._cached_google_fonts = fonts
-            return {"fonts": fonts}
-    except Exception as e:
-        observability._json_log("warning", "google_fonts_fetch_failed", error=str(e))
-        return {"fonts": []}
+    if app_state._cached_google_fonts is None:
+        # Only advertise families supported by the same-origin font service.
+        with open(os.path.join(settings.root_dir, "shared", "editorFontCatalog.json"), encoding="utf-8") as catalog:
+            app_state._cached_google_fonts = [{"family": name} for name in json.load(catalog)]
+    return {"fonts": app_state._cached_google_fonts}
 
 
 app.include_router(create_direct_upload_router(
@@ -758,15 +757,38 @@ app.include_router(billing.router)
 
 app.include_router(create_cost_reconciliation_router(request_security._is_admin_token, firebase_admin_setup.get_db))
 app.include_router(create_notification_router(request_security._authenticate_bearer_request, firebase_admin_setup.get_db))
+
+
+def _authenticate_resource_management_request(request: Request):
+    principal = request_security._authenticate_bearer_request(request)
+    path = request.url.path.rstrip("/")
+    creates_resource = request.method.upper() == "POST" and (
+        path in {"/api/workspaces", "/api/developer/api-keys"}
+        or re.fullmatch(r"/api/workspaces/[^/]+/invites", path) is not None
+    )
+    if creates_resource:
+        # Share one budget across resource-creation endpoints and API replicas.
+        # Project autosaves use their existing draft policy, not this hourly cap.
+        for key, limit in (
+            (f"user:{principal['uid']}", 60),
+            (f"network:{request_guards._client_rate_key(request)}", 600),
+        ):
+            allowed, retry_after, _remaining = request_guards._check_rate(app_state._resource_creation_rate, key, limit)
+            if not allowed:
+                raise HTTPException(429, "Too many resource creation requests. Please retry later.", headers={"Retry-After": str(retry_after)})
+    return principal
+
+
 app.include_router(create_public_api_router(
-    authenticate_request=request_security._authenticate_bearer_request,
+    check_account=request_security.assert_adult_account,
+    authenticate_request=_authenticate_resource_management_request,
     get_database=firebase_admin_setup.get_db,
     list_account_projects=list_projects,
     read_account_project=read_draft,
     load_export_job=export_jobs._load_export_job,
 ))
 app.include_router(create_workspace_router(
-    authenticate_request=request_security._authenticate_bearer_request,
+    authenticate_request=_authenticate_resource_management_request,
     get_database=firebase_admin_setup.get_db,
     assert_upload_owner=media_records._assert_upload_owner,
     validate_file_id=media_records._validate_file_id,

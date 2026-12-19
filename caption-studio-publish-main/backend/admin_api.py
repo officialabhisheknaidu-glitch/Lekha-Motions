@@ -4,13 +4,16 @@ Callers use it as a module (`admin_api.NAME`), so a test patches one
 place and every caller sees it.
 """
 
+import json
 import secrets
+from datetime import timedelta
 from google.cloud import firestore
 
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 
 try:
+    from . import app_state
     from . import settings
     from . import firebase_admin_setup
     from . import observability
@@ -19,6 +22,7 @@ try:
     from . import api_models
     from . import optional_deps
 except ImportError:  # Direct execution from backend/ remains supported.
+    import app_state
     import settings
     import firebase_admin_setup
     import observability
@@ -29,6 +33,49 @@ except ImportError:  # Direct execution from backend/ remains supported.
 
 
 router = APIRouter()
+
+
+def recent_backup_status(connection, now):
+    """Use the short-lived cron markers only. Never download a backup here."""
+    if connection is None:
+        return []
+    rows = []
+    for offset in range(2):
+        day = (now - timedelta(days=offset)).date().isoformat()
+        try:
+            raw = connection.get(f"lekha:cron:firestore-backup:{day}")
+            state = json.loads(raw) if raw else {}
+            status = state.get("status") if isinstance(state, dict) else None
+        except Exception:
+            status = None
+        rows.append({"day": day, "status": status if status in
+                     ("running", "retry", "terminal", "complete") else "unknown"})
+    return rows
+
+
+@router.get("/api/admin/operations-review")
+def operations_review(request: Request, response: Response):
+    if not request_security._is_admin_token(request=request):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    response.headers["Cache-Control"] = "private, no-store"
+    backups = recent_backup_status(app_state._redis_client, observability._utcnow())
+    # Query only on demand. The team handles message contents in the restricted
+    # support queue. No submitted text, contact details or payment references.
+    try:
+        query = (firebase_admin_setup.get_db().collection("support_requests")
+                 .where("status", "in", ["open", "in_progress"])
+                 .select(["status", "queue", "acknowledge_by", "respond_by", "resolve_by"])
+                 .limit(26))
+        rows = []
+        for doc in query.stream():
+            case = doc.to_dict()
+            rows.append({"ticket": doc.id, "status": case.get("status"),
+                         "queue": "privacy" if case.get("queue") == "privacy" else "support",
+                         "acknowledge_by": case.get("acknowledge_by"),
+                         "due": case.get("respond_by") or case.get("resolve_by")})
+        return {"backups": backups, "cases": rows[:25], "more": len(rows) > 25}
+    except Exception:
+        return {"backups": backups, "cases": None, "more": None}
 
 @router.post("/api/admin/recovery-summary")
 def admin_recovery_summary(req: api_models.AdminRecoveryRequest):

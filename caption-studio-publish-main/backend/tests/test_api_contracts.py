@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
+from fastapi import HTTPException
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import main
@@ -1081,6 +1082,95 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(marker["job_id"], first.json()["export_job_id"])
 
     @patch("main.firebase_admin_setup.verify_token", return_value={"uid": "payment-user"})
+    def test_capture_requires_provider_totals_identity_and_known_order_plan(self, _verify_token):
+        request = {
+            "razorpay_order_id": "order_a", "razorpay_payment_id": "pay_a",
+            "razorpay_signature": "test", "id_token": "token", "idempotency_key": "capture_required",
+        }
+        payment = {"id": "pay_a", "order_id": "order_a", "status": "captured", "amount": 29900, "currency": "INR"}
+        order = {"id": "order_a", "amount": 29900, "currency": "INR",
+                 "notes": {"uid": "payment-user", "plan_id": "unknown"}}
+        with (
+            patch.object(main.optional_deps, "RAZORPAY_AVAILABLE", True),
+            patch.object(main.app_state, "rzp_client") as provider,
+            patch.object(main.billing, "_apply_successful_payment") as grant,
+        ):
+            provider.order.fetch.return_value = order
+            for change in [{}, {"id": "pay_b"}, {"amount": None}, {"currency": None}]:
+                with self.subTest(change=change):
+                    provider.payment.fetch.return_value = {**payment, **change}
+                    response = self.client.post("/api/verify-payment", json=request)
+                    self.assertEqual(response.status_code, 502 if "id" in change else 400)
+            grant.assert_not_called()
+
+    @patch("main.firebase_admin_setup.verify_token", return_value={"uid": "payment-user"})
+    def test_failed_grant_can_retry_then_replays_without_another_grant(self, _verify_token):
+        request = {
+            "razorpay_order_id": "order_a", "razorpay_payment_id": "pay_a",
+            "razorpay_signature": "test", "id_token": "token", "idempotency_key": "capture_retry",
+        }
+        with (
+            patch.object(main.optional_deps, "RAZORPAY_AVAILABLE", True),
+            patch.object(main.app_state, "rzp_client") as provider,
+            patch.object(main.billing, "_apply_successful_payment", side_effect=[
+                HTTPException(503, "temporary"), {"success": True, "credits_added": 15},
+            ]) as grant,
+        ):
+            # An older order can have a different price from today's catalog.
+            provider.payment.fetch.return_value = {"id": "pay_a", "order_id": "order_a", "status": "captured",
+                                                    "amount": 350, "currency": "USD"}
+            provider.order.fetch.return_value = {"id": "order_a", "amount": 350, "currency": "USD",
+                                                 "notes": {"uid": "payment-user", "plan_id": "starter"}}
+            self.assertEqual(self.client.post("/api/verify-payment", json=request).status_code, 503)
+            result = self.client.post("/api/verify-payment", json=request)
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.json()["conversion_receipt"]["value"], 3.5)
+            self.assertTrue(self.client.post("/api/verify-payment", json=request).json()["idempotent_replay"])
+            changed = {**request, "razorpay_payment_id": "pay_b"}
+            self.assertEqual(self.client.post("/api/verify-payment", json=changed).status_code, 409)
+            self.assertEqual(grant.call_count, 2)
+            self.assertEqual(grant.call_args.kwargs["payment_id"], "pay_a")
+            self.assertEqual(grant.call_args.kwargs["plan_id"], "starter")
+
+    def test_incomplete_capture_never_creates_a_reconciliation_record_or_grant(self):
+        secret = "fixture"
+        entity = {"order_id": "order_a", "amount": 29900, "currency": "INR", "status": "captured"}
+        body = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": entity}}}).encode()
+        signature = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+        with (
+            patch.object(main.settings, "RAZORPAY_WEBHOOK_SECRET", secret),
+            patch.object(main.firebase_admin_setup, "get_db") as database,
+            patch.object(main.billing, "_apply_successful_payment") as grant,
+        ):
+            with self.assertRaises(HTTPException) as error:
+                main.payments_api._handle_razorpay_webhook(body, signature)
+            self.assertEqual(error.exception.status_code, 400)
+            database.assert_not_called()
+            grant.assert_not_called()
+
+    def test_reconciliation_skips_incomplete_legacy_capture_and_continues(self):
+        with (
+            patch.object(main.firebase_admin_setup, "get_db") as database,
+            patch.object(main.billing, "_fetch_bound_order_context", return_value={
+                "uid": "alice", "plan_id": "starter", "org_id": "", "topup_reservation_id": "",
+            }),
+            patch.object(main.billing, "_apply_successful_payment", return_value={"success": True}) as grant,
+            patch.object(main.observability, "_send_alert"),
+        ):
+            query = database.return_value.collection.return_value
+            query.where.return_value = query
+            capture = {"order_id": "order_a", "amount": 29900, "currency": "INR"}
+            query.order_by.return_value.limit.return_value.stream.return_value = [
+                SimpleNamespace(id="missing", to_dict=lambda: capture),
+                SimpleNamespace(id="valid", to_dict=lambda: {**capture, "payment_id": "pay_valid"},
+                                reference=SimpleNamespace(update=lambda _: None)),
+            ]
+            result = main.billing.reconcile_payments_once()
+            self.assertEqual((result["errors"], result["applied"]), (1, 1))
+            grant.assert_called_once()
+            self.assertEqual(grant.call_args.kwargs["payment_id"], "pay_valid")
+
+    @patch("main.firebase_admin_setup.verify_token", return_value={"uid": "payment-user"})
     def test_verify_payment_fails_closed_when_live_fetch_fails(self, _verify_token):
         fake_client = SimpleNamespace(
             utility=SimpleNamespace(verify_payment_signature=lambda params: True),
@@ -1956,14 +2046,18 @@ class ApiContractTests(unittest.TestCase):
     @patch("main.firebase_admin_setup.verify_token", return_value={
         "uid": "new-user",
         "email": "new@example.com",
+        "email_verified": True,
         "name": "New User",
         "picture": "https://example.com/avatar.png",
     })
     def test_account_bootstrap_creates_server_owned_entitlements(self, _verify_token):
         stored = {}
+        receipts = {}
 
         class FakeSnapshot:
-            exists = True
+            @property
+            def exists(self):
+                return bool(stored)
 
             def to_dict(self):
                 return dict(stored)
@@ -1971,6 +2065,12 @@ class ApiContractTests(unittest.TestCase):
         class FakeUserRef:
             def create(self, data):
                 stored.update(data)
+
+            def update(self, data):
+                stored.update(data)
+
+            def collection(self, name):
+                return SimpleNamespace(document=lambda key: SimpleNamespace(create=lambda data: receipts.update({key: data})))
 
             def get(self):
                 return FakeSnapshot()
@@ -1980,7 +2080,13 @@ class ApiContractTests(unittest.TestCase):
             collection=lambda _name: SimpleNamespace(document=lambda _uid: fake_ref),
         )
         with patch.object(main.firebase_admin_setup, "get_db", return_value=fake_db), patch.object(main.observability, "_audit_action"):
-            res = self.client.post("/api/account-bootstrap", json={"id_token": "token-123"})
+            res = self.client.post("/api/account-bootstrap", json={
+                "id_token": "token-123", "adult_confirmed": True, "consent_granted": True,
+                "terms_version": main.request_security.POLICY_VERSION,
+                "privacy_version": main.request_security.POLICY_VERSION,
+            })
+        self.assertTrue(main.request_security.has_adult_declaration(stored))
+        self.assertTrue(next(iter(receipts.values()))["adult_confirmed"])
 
         self.assertEqual(res.status_code, 200)
         self.assertEqual(stored["credits_remaining"], 3)
@@ -2029,7 +2135,9 @@ class ApiContractTests(unittest.TestCase):
 
     @patch("main.firebase_admin_setup.verify_token", return_value={"uid": "legacy-free-user", "email": "legacy@example.com"})
     def test_account_bootstrap_repairs_missing_legacy_free_credits(self, _verify_token):
-        stored = {"uid": "legacy-free-user", "subscription_tier": "free"}
+        stored = {"uid": "legacy-free-user", "subscription_tier": "free",
+                  "adult_confirmed": True, "accepted_terms_version": main.request_security.POLICY_VERSION,
+                  "accepted_privacy_version": main.request_security.POLICY_VERSION}
 
         class FakeSnapshot:
             exists = True
@@ -2075,6 +2183,9 @@ class ApiContractTests(unittest.TestCase):
     def test_account_bootstrap_clamps_out_of_range_free_credits(self, _verify_token):
         stored = {
             "uid": "invalid-free-user",
+            "adult_confirmed": True,
+            "accepted_terms_version": main.request_security.POLICY_VERSION,
+            "accepted_privacy_version": main.request_security.POLICY_VERSION,
             "subscription_tier": "free",
             "credits_remaining": 73,
         }

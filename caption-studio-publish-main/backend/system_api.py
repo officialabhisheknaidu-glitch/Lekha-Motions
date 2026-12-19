@@ -5,17 +5,21 @@ place and every caller sees it.
 """
 
 import asyncio
+import calendar
+import hashlib
 import json
 import math
 import re
 import shutil
 import time
 import uuid
+from datetime import timedelta
 from typing import Any, Dict
 
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from google.api_core.exceptions import AlreadyExists
 
 try:
     from . import settings
@@ -118,6 +122,14 @@ async def analytics_track(request: Request, response: Response):
     return {"success": True}
 
 
+def _consumer_resolution_deadline(received):
+    # A calendar month may end before the corresponding day exists.
+    year = received.year + (received.month == 12)
+    month = received.month % 12 + 1
+    day = min(received.day, calendar.monthrange(year, month)[1])
+    return received.replace(year=year, month=month, day=day)
+
+
 @router.post("/api/support-request")
 def create_support_request(req: api_models.SupportRequest, request: Request, response: Response):
     client_ip = request_guards._client_rate_key(request)
@@ -138,28 +150,73 @@ def create_support_request(req: api_models.SupportRequest, request: Request, res
         raise HTTPException(status_code=503, detail="Support intake is temporarily unavailable.")
 
     ticket_id = f"SUP-{observability._utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}"
-    received_at = observability._utcnow().isoformat() + "Z"
-    db.collection("support_requests").document(ticket_id).set({
-        "ticket_id": ticket_id,
+    now = observability._utcnow()
+    received_at = now.isoformat() + "Z"
+    privacy = req.issue_type.strip().lower() in {
+        "privacy or video data", "privacy grievance", "nominee request",
+        "child data removal", "account deletion",
+    }
+    category = req.issue_type.strip().lower()
+    payment = category in {"payment or credits", "refund"}
+    technical = category in {"export or rendering", "transcription accuracy", "upload or file format"}
+    deadlines = {
+        "queue": "privacy" if privacy else "support",
+        "acknowledge_by": (now + timedelta(hours=48)).isoformat() + "Z",
+        "resolve_by": _consumer_resolution_deadline(now).isoformat() + "Z",
+    }
+    if privacy:
+        deadlines["respond_by"] = (now + timedelta(days=30)).isoformat() + "Z"
+    # Return only the submitter's own normalized fields, never internal notes.
+    report = {
         "account_email": email,
         "issue_type": req.issue_type.strip(),
-        "job_id": req.job_id.strip(),
-        "payment_id": req.payment_id.strip(),
-        "browser_device": req.browser_device.strip(),
-        "media_details": req.media_details.strip(),
+        "job_id": req.job_id.strip() if technical else "",
+        "payment_id": req.payment_id.strip() if payment else "",
+        "browser_device": req.browser_device.strip() if technical else "",
+        "media_details": req.media_details.strip() if technical else "",
         "description": req.description.strip(),
+    }
+    key = request.headers.get("idempotency-key", "").strip()
+    if key:
+        if not re.fullmatch(r"[A-Za-z0-9:._-]{1,200}", key):
+            raise HTTPException(400, "Invalid Idempotency-Key.")
+        # Bind anonymous retries to the exact same submission. Never return
+        # another person's stored report, even when a client reuses a key.
+        digest = hashlib.sha256(json.dumps([key, report], sort_keys=True).encode()).hexdigest()
+        ticket_id = "SUP-" + digest[:24].upper()
+    ticket = db.collection("support_requests").document(ticket_id)
+    record = {
+        "ticket_id": ticket_id,
+        **report,
         "status": "open",
+        **deadlines,
         "received_at": received_at,
         "updated_at": received_at,
-        "user_agent": (request.headers.get("user-agent") or "")[:500],
+        "user_agent": "",
         "expire_at": observability._retention_deadline(365),
-    })
+    }
+    if key:
+        try:
+            ticket.create(record)
+        except AlreadyExists:
+            existing = ticket.get().to_dict() or {}
+            response.headers["Cache-Control"] = "private, no-store"
+            return {"success": True, "ticket_id": ticket_id, "report": report,
+                    **{field: existing.get(field) for field in ("received_at", *deadlines)}}
+    else:
+        ticket.set(record)
     observability._track_event("support_request_created", {
         "ticket_id": ticket_id,
         "issue_type": req.issue_type.strip(),
     })
-    observability._send_alert(f"[Lekha Support] New {req.issue_type.strip()} ticket: {ticket_id}")
-    return {"success": True, "ticket_id": ticket_id, "received_at": received_at}
+    if privacy:
+        observability._send_alert(f"[Lekha Privacy] {ticket_id} — acknowledge by {deadlines['acknowledge_by']}, respond by {deadlines['respond_by']}")
+    else:
+        observability._send_alert(
+            f"[Lekha Support] {ticket_id} — acknowledge by {deadlines['acknowledge_by']}, resolve by {deadlines['resolve_by']}"
+        )
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"success": True, "ticket_id": ticket_id, "received_at": received_at, "report": report, **deadlines}
 
 
 @router.get("/api/version")

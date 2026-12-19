@@ -11,6 +11,8 @@ import planCatalog from '../shared/planCatalog.json' with { type: 'json' }
 const server = await createServer({
   configFile: false, envDir: false,
   cacheDir: resolve('test-artifacts/.vite-editor-journey'),
+  // Prebundle the consent-loaded module before the browser opens the editor.
+  optimizeDeps: { include: ['web-vitals'] },
   plugins: [react()],
   resolve: { alias: [
     { find: '@/lib/AuthContext', replacement: resolve('e2e/fixtures/editorAuth.jsx') },
@@ -19,7 +21,8 @@ const server = await createServer({
     { find: '@', replacement: resolve('src') },
   ] },
   define: { 'import.meta.env.VITE_API_BASE_URL': '""', 'import.meta.env.VITE_LOCAL_API_RETRY_MS': '"0"' },
-  server: { host: '127.0.0.1', port: 4187, strictPort: true },
+  server: { host: '127.0.0.1', port: 4187, strictPort: true,
+    watch: { ignored: ['**/test-artifacts/**', '**/marketing/**', '**/landing-next/**'] } },
 })
 await server.listen()
 const browser = await puppeteer.launch({ headless: true, args: process.env.CI ? ['--no-sandbox'] : [] })
@@ -65,6 +68,8 @@ let interruptedChunk = false
 const translationRequests = []
 const emotionRequests = []
 let emotionMode = 'ok'
+let holdTranslation = false
+let pendingTranslation = null
 let recoveringUpload = false
 const uploadRanges = []
 const chunkBytes = 8 * 1024 * 1024
@@ -152,6 +157,7 @@ page.on('request', async (request) => {
   else if (url.pathname === '/api/translate') {
     const submitted = JSON.parse(request.postData())
     translationRequests.push(submitted)
+    if (holdTranslation) { pendingTranslation = request; return }
     payload = { success: true, captions: submitted.captions.map((item) => ({ id: item.id, text: `translated ${item.id}` })) }
   }
   else if (url.pathname === '/api/caption-emotions') {
@@ -170,6 +176,7 @@ page.on('request', async (request) => {
       }
     }
   }
+  else if (url.pathname === '/api/audio-analysis') payload = { success: true, audio_analysis: null }
   else if (url.pathname.includes('analytics')) payload = { success: true }
   else { status = 404; payload = { detail: `Unexpected local test API: ${url.pathname}` } }
   return request.respond({ status, contentType: 'application/json', body: JSON.stringify(payload) })
@@ -196,14 +203,20 @@ async function openSeededDraft(value) {
   }, {}, value.captions.map((item) => item.id))
 }
 try {
+  if (process.env.EDITOR_JOURNEY_CASE !== 'account-isolation') {
   await page.goto('http://127.0.0.1:4187/e2e/fixtures/editor.html')
-  await page.evaluate((value) => localStorage.setItem('captionEditorState', JSON.stringify(value)), draft)
+  await page.evaluate((value) => {
+    localStorage.setItem('captionEditorState', JSON.stringify(value))
+    localStorage.setItem('pro_tip_shown_editor@example.invalid', 'true')
+  }, draft)
   await page.reload()
   await page.waitForFunction(() => document.body.textContent.includes('Continue saved draft'))
   assert.equal(saveRequests, 0, 'normal reload must preserve the draft without writing it')
   assert.equal(await page.evaluate(() => document.body.textContent.includes('Download draft backup')), true)
   await textClick('Continue saved draft')
   await page.waitForSelector('[data-caption-editor="true"]')
+  await page.waitForFunction(() => localStorage.getItem('pro_tip_uid_editor-test-a') === 'true')
+  assert.equal(await page.evaluate(() => localStorage.getItem('pro_tip_shown_editor@example.invalid')), null)
   await page.waitForSelector('input[aria-label="Relink source video"]')
   await new Promise((resolve) => setTimeout(resolve, 3000))
   assert.equal(saveRequests, 0, 'restoring a project must not save an unchanged revision')
@@ -237,8 +250,13 @@ try {
   await page.focus('textarea[data-caption-id]')
   await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control')
   await page.keyboard.type('hello corrected world')
-  await textClick('Save')
-  await page.waitForFunction(() => document.body.textContent.includes('Saved'))
+  const manualSave = page.waitForResponse(response => response.url().endsWith('/api/draft/save')
+    && response.status() === 200 && JSON.parse(response.request().postData()).draft.captions[0].text === 'hello corrected world')
+  const saveButton = await page.waitForFunction(() => [...document.querySelectorAll('header button')]
+    .find(button => button.offsetWidth > 0 && !button.disabled && button.textContent.trim() === 'Save'))
+  await saveButton.asElement().click()
+  await manualSave
+  await page.waitForFunction(() => document.querySelector('header')?.textContent.includes('Saved'))
   assert.equal(savedDraft.captions[0].text, 'hello corrected world')
   assert.equal(savedDraft.captions[0].start_time, 0)
   assert.equal(savedDraft.captions[0].end_time, 3)
@@ -611,10 +629,49 @@ try {
   await textClick('Get Starter')
   await page.waitForFunction(() => document.body.textContent.includes('invalid amount or currency'))
   assert.equal(await page.evaluate(() => window.checkoutOpens), 2, 'invalid orders cannot open checkout')
+  }
+
+  // A real Dashboard translation response must never be applied under the
+  // next account, including a switch back to the original account.
+  for (const switchBack of [false, true]) {
+    await openSeededDraft({ ...draft, videoUrl: '/launch-video.mp4', captionTracks: [],
+      captions: [{ ...caption, text: 'Private fixture caption for account A' }] })
+    holdTranslation = true
+    pendingTranslation = null
+    await page.waitForSelector('#caption-translate-target')
+    await page.select('#caption-translate-target', 'spanish')
+    await textClick('Translate')
+    const deadline = Date.now() + 5000
+    while (!pendingTranslation && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20))
+    assert.ok(pendingTranslation, 'account A translation is in flight')
+    await page.evaluate(() => window.switchTestAccount('editor-test-b'))
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('captionEditorState') || '{}').ownerUid === 'editor-test-b')
+    const accountB = await page.evaluate(() => JSON.parse(localStorage.getItem('captionEditorState') || '{}'))
+    assert.equal(accountB.captions?.length || 0, 0, 'account B cannot inherit account A captions')
+    assert.equal(JSON.stringify(accountB).includes('Private fixture caption for account A'), false)
+    if (switchBack) {
+      await page.evaluate(() => window.switchTestAccount('editor-test-a'))
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem('captionEditorState') || '{}').ownerUid === 'editor-test-a')
+    }
+    const beforeResponse = await page.evaluate(() => JSON.parse(localStorage.getItem('captionEditorState') || '{}'))
+    // Chromium may have already cancelled the intercepted request. Either way,
+    // force its response when possible and then cross the autosave debounce.
+    await pendingTranslation.respond({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ success: true, captions: [{ id: caption.id, text: 'STALE PRIVATE TRANSLATION' }] }) }).catch(() => {})
+    await new Promise(resolve => setTimeout(resolve, 750))
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('captionEditorState') || '{}'))
+    // Returning to A may legitimately restore A's own browser draft. The
+    // delayed operation must leave that current draft exactly as it found it.
+    assert.deepEqual(saved.captions, beforeResponse.captions, 'late translation cannot change the current session captions')
+    assert.deepEqual(saved.captionTracks, beforeResponse.captionTracks, 'late translation cannot change the current session tracks')
+    assert.equal(JSON.stringify(saved).includes('STALE PRIVATE TRANSLATION'), false, 'no stale content in captions or tracks')
+    assert.equal(await page.evaluate(() => document.body.textContent.includes('STALE PRIVATE TRANSLATION')), false)
+    holdTranslation = false
+  }
   assert.deepEqual(errors, [])
-  console.log('Local editor journey passed: caption correction, account-only source recovery without a save, expired-source relink, delayed-response account isolation, keyboard search, portrait preview, revision conflict, text-box removal/undo, reload, named controls, upload resume, 1000-line translation/1001-line refusal and checkout.')
+  console.log(process.env.EDITOR_JOURNEY_CASE === 'account-isolation' ? 'Account isolation browser checks passed.' : 'Local editor journey passed: caption correction, account-only source recovery without a save, expired-source relink, delayed-response account isolation, keyboard search, portrait preview, revision conflict, text-box removal/undo, reload, named controls, upload resume, 1000-line translation/1001-line refusal and checkout.')
 } catch (error) {
-  console.error('Editor test diagnostics:', errors, await page.evaluate(() => document.body.innerText.slice(0, 3500)))
+  console.error('Editor test diagnostics:', error.message, errors, await page.evaluate(() => document.body.innerText.slice(0, 3500)).catch(() => 'Page navigated during diagnostics'))
   throw error
 } finally {
   await browser.close()

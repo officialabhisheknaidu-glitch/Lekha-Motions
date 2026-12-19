@@ -224,6 +224,16 @@ const startApp = readText("scripts/start_app.ps1")
 assertIncludes("Windows starter verifies frontend API proxy", startApp, "$FrontendUrl/api/version")
 
 const workflow = readText("../.github/workflows/quality-gates.yml")
+assertIncludes("CI audits repository privacy", workflow, "npm run privacy:audit")
+assertIncludes("guarded builds scan final assets", scripts["build:guarded"], "node scripts/check-public-artifact.mjs")
+for (const file of ["quality-gates.yml", "synthetic-monitor.yml"]) {
+  const yaml = readText("../.github/workflows/" + file)
+  const steps = yaml.split(/^\s*-\s+uses:\s+/m).slice(1)
+  if (steps.length && steps.every(step => /^[^\s@]+@[a-f0-9]{40}\s/.test(step)
+    && (!step.startsWith("actions/checkout@") || /^\s+persist-credentials: false\s*$/m.test(step)))) {
+    pass(file + " pins actions and discards checkout credentials")
+  } else fail(file, "Action version or checkout credentials are unsafe")
+}
 assertIncludes("GitHub Actions runs pushes only on main", workflow, 'branches: ["main"]')
 assertIncludes("GitHub Actions validates pull requests", workflow, "  pull_request:")
 assertIncludes("GitHub Actions retains the release gate", workflow, "  release-gate:")
@@ -327,6 +337,7 @@ assertIncludes("upload scan-state transitions live in a service", uploadSecurity
 
 const publicClaims = [
   readText("src/pages/Faq.jsx"),
+  readText("src/lib/faqContent.js"),
   readText("index.html"),
   readText("src/components/landing2/HeroCinematic.jsx"),
   readText("src/components/landing2/landingContent.js"),
@@ -555,7 +566,12 @@ for (const [label, control] of [
   )
 }
 assertIncludes("new account bootstrap is rate limited", backendMain, "_signup_rate")
-assertIncludes("Firebase Hosting serves the Vite SPA fallback", firebaseHosting, '"destination": "/index.html"')
+assertIncludes("Firebase Hosting preserves the editor route", firebaseHosting, '"destination": "/dashboard.html"')
+assertExcludes("Firebase Hosting leaves unknown URLs for 404.html", firebaseHosting, '"destination": "/index.html"')
+const netlifyHosting = readText("netlify.toml")
+assertIncludes("Netlify preserves the editor route", netlifyHosting, 'to = "/dashboard.html"')
+assertExcludes("Netlify leaves unknown URLs for 404.html", netlifyHosting, 'to = "/index.html"')
+assertIncludes("guarded builds verify public search HTML", scripts["build:guarded"], "npm run test:seo")
 assertIncludes("HTML references the app manifest", htmlDocument, 'href="/manifest.json"')
 assertIncludes("HTML references an existing social preview", htmlDocument, "/landing/template-showcase-1.jpg")
 

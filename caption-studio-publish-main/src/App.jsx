@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react';
+import { Suspense, useLayoutEffect } from 'react';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import CookieConsentBanner from '@/components/CookieConsentBanner';
+import { updateDocumentHead } from '@/lib/seo'
 import { canonicalPublicPath } from '@/lib/publicRoutes'
 import { lazyWithRefresh } from '@/lib/lazyWithRefresh'
 
@@ -18,11 +19,17 @@ const { Pages, Layout, mainPage } = pagesConfig;
 const mainPageKey = mainPage ?? Object.keys(Pages)[0];
 const MainPage = mainPageKey ? Pages[mainPageKey] : <></>;
 
-const LayoutWrapper = ({ children }) => Layout ?
-  <Layout>{children}</Layout>
-  : <>{children}</>;
+// Keep the static page visible until its lazy route actually commits.
+function RouteReady({ children }) {
+  useLayoutEffect(() => {
+    document.getElementById('initial-content')?.remove()
+  }, [])
+  return children
+}
 
-const RouteLoadingFallback = () => (
+const LayoutWrapper = ({ children }) => <RouteReady><Layout>{children}</Layout></RouteReady>
+
+const RouteLoadingFallback = () => document.getElementById('initial-content') ? null : (
   <div className="fixed inset-0 flex items-center justify-center bg-[#050505]">
     <div className="h-8 w-8 animate-spin rounded-full border-4 border-white/15 border-t-[#f6a54b]" />
   </div>
@@ -33,10 +40,9 @@ const AuthenticatedApp = () => {
   const { pathname, search, hash } = useLocation()
   const canonicalPath = canonicalPublicPath(pathname)
   const isPublicPage = Boolean(canonicalPath)
-  useEffect(() => {
-    const link = document.querySelector('link[rel="canonical"]')
-    if (link) link.href = `https://lekhacaptions.com${canonicalPath || '/'}`
-  }, [canonicalPath])
+  useLayoutEffect(() => {
+    updateDocumentHead(document, pathname)
+  }, [pathname])
 
   if (canonicalPath && canonicalPath !== pathname) {
     return <Navigate to={{ pathname: canonicalPath, search, hash }} replace />
@@ -81,7 +87,7 @@ const AuthenticatedApp = () => {
             }
           />
         ))}
-        <Route path="*" element={<PageNotFound />} />
+        <Route path="*" element={<RouteReady><PageNotFound /></RouteReady>} />
       </Routes>
     </Suspense>
   );

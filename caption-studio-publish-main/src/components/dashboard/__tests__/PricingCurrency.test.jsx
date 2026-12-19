@@ -1,6 +1,7 @@
 import React from 'react'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { auth } from '@/lib/firebase'
 import PricingModal from '../PricingModal'
 import { apiRequest } from '@/lib/apiClient'
 import { notifyApiError } from '@/lib/notifyApiError'
@@ -14,6 +15,7 @@ vi.mock('@/components/ui/use-toast', () => ({ toast: vi.fn() }))
 
 let options
 beforeEach(() => {
+  auth.currentUser = user
   window.localStorage.clear()
   window.localStorage.setItem('lekha.billingCurrency', 'USD')
   resetVisitorBillingCurrencyForTests()
@@ -26,12 +28,55 @@ beforeEach(() => {
     this.open = vi.fn()
   })
 })
-afterEach(() => { delete window.Razorpay })
+afterEach(() => {
+  delete window.Razorpay
+  delete auth.onAuthStateChanged
+})
 
 const user = { getIdToken: vi.fn(async () => 'fixture-token') }
 const openPricing = () => render(<PricingModal isOpen onClose={vi.fn()} user={user} />)
 
 describe('pricing display and checkout agree', () => {
+  it('leaves third-party checkout unloaded until a purchase starts', () => {
+    delete window.Razorpay
+    openPricing()
+    expect(document.querySelector('script[src*="checkout.razorpay.com"]')).toBeNull()
+  })
+
+  it.each(['switch', 'close'])('does not open a delayed order after %s', async action => {
+    let finish
+    apiRequest.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const view = openPricing()
+    fireEvent.click(screen.getByRole('button', { name: 'Monthly', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Get Starter', exact: true }))
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledOnce())
+    if (action === 'switch') auth.currentUser = { uid: 'bob' }
+    else view.unmount()
+    await act(async () => finish({ success: true, key_id: 'test', order: { id: 'order', amount: 399, currency: 'USD' } }))
+    expect(window.Razorpay).not.toHaveBeenCalled()
+  })
+
+  it('ignores a late top-up callback after a sign-out', async () => {
+    let onAuthChange
+    const unsubscribe = vi.fn()
+    auth.onAuthStateChanged = listener => {
+      onAuthChange = listener
+      return unsubscribe
+    }
+    apiRequest.mockResolvedValue({ success: true, key_id: 'test', order: { id: 'order', amount: 249, currency: 'USD' } })
+    render(<PricingModal isOpen onClose={vi.fn()} user={user} userData={{ subscription_tier: 'creator' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Top Up · $2.49' }))
+    await waitFor(() => expect(window.Razorpay).toHaveBeenCalledOnce())
+    const checkout = window.Razorpay.mock.instances[0]
+    checkout.close = vi.fn()
+    auth.currentUser = null
+    onAuthChange()
+    expect(checkout.close).toHaveBeenCalledOnce()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    await options.handler({ razorpay_order_id: 'order' })
+    expect(apiRequest).toHaveBeenCalledOnce()
+  })
+
   it('shows and requests USD for monthly plans', async () => {
     apiRequest.mockResolvedValue({ success: true, key_id: 'rzp_test_fixture', order: { id: 'order_usd', amount: 399, currency: 'USD' } })
     openPricing()

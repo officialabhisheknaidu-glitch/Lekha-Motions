@@ -21,6 +21,30 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "creation_receipts",
+      "fieldPath": "expire_at",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "export_usage",
+      "fieldPath": "expire_at",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "support_requests",
+      "fieldPath": "expire_at",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "transcription_jobs",
+      "fieldPath": "expire_at",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "analytics_events",
       "fieldPath": "expire_at",
       "ttl": true,

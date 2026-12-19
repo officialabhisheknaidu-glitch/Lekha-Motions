@@ -265,6 +265,25 @@ def _rate_limit_redis_key(store: Dict[str, list], key: str) -> str:
     return f"rl:{_rate_limit_namespace(store)}:{key}"
 
 
+# One bounded minute window per replica, ahead of expensive SDK/Redis work.
+# Keep health probes independent of Redis and separate from application traffic.
+_ingress_windows = {}
+
+
+def admit_ingress(request, now):
+    category = "probe" if request.url.path in {"/health", "/api/health", "/ready", "/api/health/readiness"} else "api"
+    minute = int(now // 60)
+    window, counts = _ingress_windows.get(category, (None, None))
+    if window != minute:
+        counts = {}
+        _ingress_windows[category] = (minute, counts)
+    key = _client_rate_key(request)
+    if len(counts) >= 20000 and key not in counts:
+        key = "overflow"
+    counts[key] = counts.get(key, 0) + 1
+    return counts[key] <= (300 if category == "probe" else 1200)
+
+
 def _client_rate_key(request: Request) -> str:
     """Return the end-user address when Railway is the immediate peer."""
     peer = (request.client.host if request.client else "").strip()
@@ -307,6 +326,9 @@ def _check_rate(store: Dict[str, list], key: str, limit: int, window: int = 3600
                 raise HTTPException(status_code=503, detail="Rate-limit service is temporarily unavailable") from e
             # Local and test environments may use the per-process fallback.
             pass
+
+    if settings._IS_PRODUCTION:
+        raise HTTPException(status_code=503, detail="Rate-limit service is temporarily unavailable")
 
     now_ts = time.time()
     timestamps = [t for t in store.get(key, []) if t > now_ts - window]

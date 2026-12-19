@@ -49,7 +49,7 @@ async function collectPreviewDocs() {
   })
   const caption = { id: 'a', text: 'hello bright big world', start_time: 0, end_time: 4, wordStyles: {}, words: [{ word: 'hello', start: 0, end: 1 }, { word: 'bright', start: 1, end: 2 }, { word: 'big', start: 2, end: 3 }, { word: 'world', start: 3, end: 4 }] }
   const draft = { ownerUid: 'editor-test-a', projectId: 'probe', fileId: '123e4567-e89b-12d3-a456-426614174000', videoUrl: '/launch-video.mp4', duration: 10, originalFileName: 'f.mp4', captions: [caption], captionTracks: [], activeCaptionTrackId: 'source', settings: {}, captionStyle: { font_family: 'Inter', font_size: 24, position_y: 70, text_color: '#ffffff', has_background: false } }
-  await page.goto('http://127.0.0.1:4195/e2e/fixtures/editor.html')
+  await page.goto('http://127.0.0.1:4195/robots.txt')
   await page.evaluate((v) => localStorage.setItem('captionEditorState', JSON.stringify(v)), draft)
   await page.goto('http://127.0.0.1:4195/e2e/fixtures/editor.html?restoreSession=1')
   await page.waitForSelector('.lekha-video-frame [data-word-key="a-1"]', { timeout: 30000 })

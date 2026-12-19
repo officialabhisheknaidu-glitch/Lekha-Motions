@@ -68,9 +68,15 @@ def delete_user_file(req: account_api.DeleteFileRequest):
     account_api._mark_history_item_deleting_transactionally(db, user_ref, req.file_id)
 
     failed_cloud_paths = []
+    # The visible five entries can omit older renders of this same source.
+    # Only sweep the verified owner's exact source prefix on explicit deletion.
+    if firebase_admin_setup.s3_is_configured() or firebase_admin_setup.get_storage_bucket():
+        if firebase_admin_setup.delete_user_exports(uid, file_id=req.file_id) is None:
+            failed_cloud_paths.append("source exports")
     for item in matching_items:
         remote_path = item.get('firebase_path')
-        if remote_path and not firebase_admin_setup.delete_from_firebase_storage(remote_path):
+        if remote_path and (not remote_path.startswith(f"exports/{uid}/export_{req.file_id}")
+                            or not firebase_admin_setup.delete_from_firebase_storage(remote_path)):
             failed_cloud_paths.append(remote_path)
     if failed_cloud_paths:
         observability._json_log("error", "delete_file_storage_cleanup_failed", uid=uid, file_id=req.file_id, count=len(failed_cloud_paths))

@@ -1,0 +1,390 @@
+{
+  "Alfa Slab One": {
+    "version": "5.3.1",
+    "integrity": "sha512-AlL+zOtjrykuaWlHPSFcyS3ULHhqc4FzoQCCfz/DqJ7gM9VzgGK16jt3jT8aG48nggLgyg+Ve71jXeQjWxdkdg=="
+  },
+  "Amatic SC": {
+    "version": "5.3.1",
+    "integrity": "sha512-GMMBMxzWQmYC/JjqxRUmYjdfiBlOn6QmeisNHsOEawxEYvbXzQR4dTZvlqwtL/NyVu8Bi1qatwti0EaW6cwPxg=="
+  },
+  "Anton": {
+    "version": "5.3.1",
+    "integrity": "sha512-pwBxmiujC534yqy9tn2AXtBTavn9tXFADurVOSJmcu6W3QFTNr4A9r+u/BP50dJBDljkByH+neXr7ISteKt0Fg=="
+  },
+  "Architects Daughter": {
+    "version": "5.3.1",
+    "integrity": "sha512-MZaRD6W5oQ7r+d9AfR2xQwQLmP+Z67XPYEU/IEJlMGv0UYLqid6LoaBh3WBzMXjF+PfFQDylvskY7U693VBTQA=="
+  },
+  "Archivo": {
+    "version": "5.3.1",
+    "integrity": "sha512-kslyKExv7f1/M2puYDcNKh7cqWIBkkjKguP4cX2luuXuAW4Ogzz9DFvm6g8p92sozdTBUaxum0KNyrLvZt+DYg=="
+  },
+  "Arimo": {
+    "version": "5.3.1",
+    "integrity": "sha512-B6yuqoqN50QPFXnKjx1SuaBwis1DjO2FQIvGfXUGADIz18qVufL1+9UeXckYQBwwD47VkcWFNujNVRNWgkjCQA=="
+  },
+  "Azeret Mono": {
+    "version": "5.3.1",
+    "integrity": "sha512-bbdlb633tMCa9UZsXZV0VORRUNxqq7PbTRYz3xz1xtNsbaUfE/WvioctqNuSeIaqMDVnK+Bj6T9M8VYh+N4wLQ=="
+  },
+  "Bangers": {
+    "version": "5.3.1",
+    "integrity": "sha512-L1n8Io4bVm2JwEMvjq3wjlkR40faOhC1/LH7A/3aIKVG8+6j/ynoCKjIoWN8riIP2cHdi4oMZ0Z8nvMD/AWIkg=="
+  },
+  "Barlow": {
+    "version": "5.3.1",
+    "integrity": "sha512-DCT5hgbBgsoRyDKOyUfEppybRNfS8VNpyUSt6VhHmkqR1ZcFu4Iq+XJmXY+tnBnnRSDuACs0makE/TT04WMoaA=="
+  },
+  "Barlow Condensed": {
+    "version": "5.3.1",
+    "integrity": "sha512-SEowCWoitdlMlYn4zSME7DcmpLwU5KFOnoyetqwJ7FowreqvUlBVIF1vD4csKU8zEcRMOlcE8yBmf0nuJKXBrg=="
+  },
+  "Bebas Neue": {
+    "version": "5.3.1",
+    "integrity": "sha512-HGNIidfZwrosUnhuajVMR76AsXsvCXqIAs4/dHcNri/kWXmKBKu08304SgqAIx3FVhLAimwpioSsBgNQGEFC8w=="
+  },
+  "Big Shoulders Display": {
+    "version": "5.3.1",
+    "integrity": "sha512-XtLy5T4cj9C2Z3pzWwUjb4NreRSYWZK/hN//MugVZn+8AYAMJUL+4JrBCX1GJ3nomv0lr8oMl8hJVM4RGLdwYA=="
+  },
+  "Bitter": {
+    "version": "5.3.1",
+    "integrity": "sha512-vfzg0lU7f3WKKNyFxFKFu9ScZqGUOmHoHr5hlZ4r5VrxDwAir8DHK73xEiFHoJ+ntag3EAW5Z16U81jDMEe6Jw=="
+  },
+  "Bowlby One": {
+    "version": "5.3.1",
+    "integrity": "sha512-stgMxqGNG38OGn4rE/aAgUt5KKkoJroPLg+ZVTx8De7m0y7mUQZJhlxi0YVi520LJ7AT3Wc63VdC6seB3YfVlQ=="
+  },
+  "Bricolage Grotesque": {
+    "version": "5.3.2",
+    "integrity": "sha512-Q4zdPkiFwxUc4xSvYU5fUrmBErcyiB/Il1ovE91Esz5GG/IzVHRK5GJsYmc/TINqlWnoM8UVqJkpjP7x2awYIQ=="
+  },
+  "Bungee": {
+    "version": "5.3.1",
+    "integrity": "sha512-F7CyyMN6ubuoWDWUMfwJlVYU1fDuCBzXGXAJ9f5G0mwNZX/J/sIbgKkQOvTIGoOIg7urE5mr2QUyu9gvVhXTvQ=="
+  },
+  "Cabin": {
+    "version": "5.3.1",
+    "integrity": "sha512-OFk9NLjhctOfochOr8siuQ+27wl7J0xffgJlZXj71/QxOhP6WUByTM5o+oJnlr4F1wP1OkyPYYn05yM4KIVQ/w=="
+  },
+  "Caveat": {
+    "version": "5.3.1",
+    "integrity": "sha512-8fgFbsdZ9haWtTiHyBpojgjfTp+fKiy6zJYS7dLCFS9eY5gm+qbmBk/+u4V0OhfXHR3mokwuyOq5NLqG88rVHA=="
+  },
+  "Cinzel": {
+    "version": "5.3.1",
+    "integrity": "sha512-EdOgkXcXp7MlKfFRgZlP3no40zPPrqKqj62BdAgs/Qs/WYbioooIbiRvZABodFpvTUvqmZVTRt61uacaudZHIg=="
+  },
+  "Concert One": {
+    "version": "5.3.1",
+    "integrity": "sha512-7WTL3L2tct0fmOFu4PdvoIL56Ag4oTkvh4LyWcQvG1qjE8UMZN8o9VycV1gGg72QKTwebEdw7kHke3/o6DQepg=="
+  },
+  "Cormorant Garamond": {
+    "version": "5.3.1",
+    "integrity": "sha512-mcwrbdrss8zp9pRnunmOWJfzKG5ePN2HCkpe+TWYXT5vGx036wfUskaZn/DNQbqzU/9JLWC2J/3xNSsZNGUFeQ=="
+  },
+  "Courier Prime": {
+    "version": "5.3.1",
+    "integrity": "sha512-IsBDcWOzJV5BeOjIN/kv0/DMTLWgRNidVXoR6lceeKNnUzQxQQ3vPgituqXqCAjts3iicyE9KT/hWBV6+JwdAw=="
+  },
+  "Crimson Text": {
+    "version": "5.3.1",
+    "integrity": "sha512-lmXEP7OUFimlNlNfXdlc0Q1BZB2a6+uaosjAH6lolLo+JatT3QpN4K0qARplX6JD+B2FeIM2w8lqhetcNDHn9Q=="
+  },
+  "DM Sans": {
+    "version": "5.3.1",
+    "integrity": "sha512-0BcrkzE8zG/6tShi1iXIZ2HXRflTtgtKICxRGOOls/+oxrOhDRbDGdmHvRIe4DY6XcDVP6fukIQJGBSmNEygeg=="
+  },
+  "Dancing Script": {
+    "version": "5.3.1",
+    "integrity": "sha512-Wj3FWbIH+Dxi4hjvXVgHaBNJjw1TcDaaGH2yBlhR7SeqYwCLtz//tZBusS9oESNj5yVveq3aZQ68V0LghjLVZw=="
+  },
+  "Dosis": {
+    "version": "5.3.1",
+    "integrity": "sha512-TgllMKqn02KrVtIR+4bJsq2dw8RLlyIjy2LSJH9sNrzO2XHlJc2+3oxbANmnXn6Cx0cqu1a5f9XFqSj7F6TOSA=="
+  },
+  "Epilogue": {
+    "version": "5.3.1",
+    "integrity": "sha512-kVUh2RWAQafoVXi1lR0n75Qgxf48H2lL9SIP9GIJk1+gzluJXWTE4OBla8e6dvfSBLiNSbnCENI14gro6h+62g=="
+  },
+  "Exo 2": {
+    "version": "5.3.1",
+    "integrity": "sha512-7mcDHA9Kijt3JkAVEmyQJ+o8K5T0YSubvx4PS7r9PnboBBvIueLb7pg6FPknPzQEWcjHNqN9dhUZT/3Hz/GePw=="
+  },
+  "Figtree": {
+    "version": "5.3.1",
+    "integrity": "sha512-TIXA8zIYPrUg5Vk3dNvKxRcQdUxx8rXs4UWPg6/YCb1C5WhxQjsVc9KUMRAtyjiD1+Q7MZi13/34AbGTJWkiLw=="
+  },
+  "Fjalla One": {
+    "version": "5.3.1",
+    "integrity": "sha512-u32+PL3klvP0d/vdzQdL560GoMzptk4QKseRG6Z/lDgeA4aYv97xMgeujC0j6PGCI2vo42j5QHjdJKQ5UwRfsQ=="
+  },
+  "Fraunces": {
+    "version": "5.3.2",
+    "integrity": "sha512-OGyiJOTaae2Wf6PO26LGuXTAgZTV11gb0vqs+F6xpmk5OkUvnCArlIT//2yV78XgYGvrgDPUJzC4Gq9jdso7DQ=="
+  },
+  "Fredoka One": {
+    "version": "5.3.1",
+    "integrity": "sha512-ETB4qK63fVsQ1D4b5Te7zLrth5SoXKKHObbZW2wlXMn3nWDN7rAYehGD88c2c18MFvnmuN4/wxKTHPl+UOESmg=="
+  },
+  "Great Vibes": {
+    "version": "5.3.1",
+    "integrity": "sha512-5EebbH7ArbGPjQUjbrJso1LmLyVC/ONpDKc3+C3GT3mfgfWfMu94KbuoyEcnbRCx2ti/LkksmSCHnri3ZhE27A=="
+  },
+  "IBM Plex Mono": {
+    "version": "5.3.2",
+    "integrity": "sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w=="
+  },
+  "Indie Flower": {
+    "version": "5.3.1",
+    "integrity": "sha512-tTKu+skE11BM7U9Dth51mNvpTzN2qESdC/hzju+Gkvf5pszVd53wZ2amkXlX/PicSLGQmXv7jgqJhKhpTmMEpg=="
+  },
+  "Instrument Serif": {
+    "version": "5.3.1",
+    "integrity": "sha512-Z1xRLMeqGfl774ebhwMG7LeOjheQVb/y8vonL7stYirkT/tKA506JJr2Pa0gwHBaiYMMf6CN+cw9bpPhBKdhHQ=="
+  },
+  "Inter": {
+    "version": "5.3.2",
+    "integrity": "sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A=="
+  },
+  "JetBrains Mono": {
+    "version": "5.3.1",
+    "integrity": "sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg=="
+  },
+  "Josefin Sans": {
+    "version": "5.3.1",
+    "integrity": "sha512-in1p1bNjhPSb8rdSWbYJYI3HckP3y3PikPAxIWTaaRUUfB6Y4Tf1Iy1z7NFXAvkeyhYlfQTcFja7skENHpEAoQ=="
+  },
+  "Jura": {
+    "version": "5.3.1",
+    "integrity": "sha512-5uZumCEv4JE87MFAENCzRnPOGFHb3UalM4oKJ3uyIwTsND4rdauWGutBxV8zvVIu9fdc4qDGa4IBEx0APs8CqQ=="
+  },
+  "Kalam": {
+    "version": "5.3.1",
+    "integrity": "sha512-QpaS1JPtB6h3nSMars+m4XQzTmPFzIjLbpufaRO1V3CuLLbYFkCnw2T75BoHvGsvAveIM/0FMV9K9NnayEDtZw=="
+  },
+  "Kanit": {
+    "version": "5.3.1",
+    "integrity": "sha512-EI7GQXHgQGWoTPctXLpnEyD9qSaueDLCzEyOUzmaHfVmsR1OAy6JVsf8zeXYPJviuAs1O3AKZBNOsKm13xWNUQ=="
+  },
+  "Karla": {
+    "version": "5.3.1",
+    "integrity": "sha512-reS3z+36H38CD5XPT/n/KYe/M0Zp059q/3BQss81GTGsG0jT3ipM4+9DwjOiQyP9vCn4XklbPfHgco1DqHHk7w=="
+  },
+  "Lato": {
+    "version": "5.3.1",
+    "integrity": "sha512-3fCexcl0jgsXaKforqhq4OW8R+Fumi0hJMwQGFfbr6yOBWpKhv8HF5DeLnNMB2LKGbTnh8Mv2jvXIXSsEeZHGg=="
+  },
+  "Lexend": {
+    "version": "5.3.1",
+    "integrity": "sha512-kBjVMJ9fHCEq4eItFfuujkrSMOeW/tfCWcbKtjtTG9W1QsVV12r6vRPHmhebJXAPfrJeviZL1AuaZHwoDk09BQ=="
+  },
+  "Libre Baskerville": {
+    "version": "5.3.1",
+    "integrity": "sha512-6f9CbYzTVG5/q1baGz9rwVjS1pNlON2QhJ3vkMNIuGbwyN07wjROT653ZEOIIhexjl2XdCmLL7FlOQBK/ArHBg=="
+  },
+  "Lilita One": {
+    "version": "5.3.1",
+    "integrity": "sha512-L/RE6BZiqJt75wu6A4a2Np1FONioWxEONPS1n67PuhusLZb5RnHZww9rog+IlVC4WLDmlMp6PZBKvcoPgrpuVA=="
+  },
+  "Lobster": {
+    "version": "5.3.1",
+    "integrity": "sha512-y4FQ0t0JMO/F8ay9NzqGhHDS506x66YAV8LdDaMR39xwPIcDlZ24ZOx2ql/XsIViYNKUv8XaAxewlPGC8Yk7PQ=="
+  },
+  "Manrope": {
+    "version": "5.3.2",
+    "integrity": "sha512-j5bkPIJfdCdwLbeqxTn+/eCWEA5MYDC47nQTQI55OaXT6JfjjeHZpSkFpVsEVHaZC9DU63RITWnw0UDoro6raw=="
+  },
+  "Marcellus": {
+    "version": "5.3.1",
+    "integrity": "sha512-Fb/9aP5tbrWsHyv7NtNsxFsISNGzYqDREtQgB3OXTT//gtr6tZoNl9+PD0keraTcuQfClmKYypz56MDn3PZMTg=="
+  },
+  "Martian Mono": {
+    "version": "5.3.1",
+    "integrity": "sha512-9SNMM0/LeboU5IAey0nbKeiM6jkdEsC3vFb9SURbWggcotSB26lvtLIPDKS8V5a43epWabJZalZCUVhjvYsaqA=="
+  },
+  "Merriweather": {
+    "version": "5.3.1",
+    "integrity": "sha512-XC98fyLAd0UrK31H0DTDO4pjp6uW0kjcDF45kNsZZeOWXiBB/gZvPmomtdzzEPcUZM++x2tRUWfc/GcWBNC87Q=="
+  },
+  "Montserrat": {
+    "version": "5.3.1",
+    "integrity": "sha512-KlgXE1upHkZ4oVuzjI1RgIvHweICnltgti0Z5UA+Yq9bUuHb/1KL9NSeQlqNWLFNmvyfoeffak00DBmW1XfQRg=="
+  },
+  "Mukta": {
+    "version": "5.3.1",
+    "integrity": "sha512-sBs+y62PNRLg0fZ0EhwN+nWf4y1RBZae/yCRcfkDPH9j/uOFGzwW96Co8NMuy6ySn6s+9fWjTlCkg0o5ouMyNw=="
+  },
+  "Mulish": {
+    "version": "5.3.1",
+    "integrity": "sha512-KTdlfIeEbkrxHWKoDzxoGfZd/QE/VFkqT6ltlHmc4chX96z7cAMnVECN3of9jQx3L1wV384XIx0p/fivJskmRQ=="
+  },
+  "Nunito": {
+    "version": "5.3.1",
+    "integrity": "sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ=="
+  },
+  "Old Standard TT": {
+    "version": "5.3.1",
+    "integrity": "sha512-8Yo61jl479XLeEOxOMBDKff0v3hw8LcrXwt5NQ9pXcCZmpwv5/cd4sz92s5q5izAjOclJNJ+cxsMGkd0wJLTYQ=="
+  },
+  "Onest": {
+    "version": "5.3.2",
+    "integrity": "sha512-rxvxSvCVTwzIX8tg6GCrvhlumgTmLF1ehIVlUXrw+uiX4neFgS5g8eT3zalksoXjlUzY3igg9Rr72h3hKbwc4w=="
+  },
+  "Open Sans": {
+    "version": "5.3.1",
+    "integrity": "sha512-RUh85+SXmZSgMMB6oNyjmGtJPPaaYOlgvgMGtty+W8XDvJ/Pq9b5Pdt2sdEkEP65kkRiaIFS/P49hHs4TQgj8w=="
+  },
+  "Oswald": {
+    "version": "5.3.1",
+    "integrity": "sha512-UDeUPQDpMDP9V1PKDAcbP7YOtdy/9Uu3Zardqx9ZOXsqEnlM2zPO0eMyN9M/OTJEGb8M4vkNGyWA63SigYvHhA=="
+  },
+  "Outfit": {
+    "version": "5.3.1",
+    "integrity": "sha512-o4c2iq5H9aqz5Rwq+JIG+HWDWms24n1FBPsAFp8r5a02iez7e6OYfv5bjpopzeDEhm+UC2k4azdkyMyFlLNfxg=="
+  },
+  "Oxygen": {
+    "version": "5.3.1",
+    "integrity": "sha512-9q9vY1He768z7HpKXExw/vjuV/GzXzGs6xJrFEzUeFpZgXq9xZPQAWVP1l1HCN7xoCQrC+y/vMpjkwvBH3tS/g=="
+  },
+  "PT Sans": {
+    "version": "5.3.1",
+    "integrity": "sha512-lP/x+zYRxN6xv1JmADS/XAJfRSPGnDa21MtUsE6/+x7PsHjZC1kk/4xL9xnvP93GG0bJffYoU5INJ+t4148AoA=="
+  },
+  "Pacifico": {
+    "version": "5.3.1",
+    "integrity": "sha512-t6Eh849ji8bdklgZONk3s2ycykL5cBwzFInPBtAgoEOBZDwzRxj44xw93nP8FfORqc5k3GNIJe/8N1rMNVKPuQ=="
+  },
+  "Passion One": {
+    "version": "5.3.1",
+    "integrity": "sha512-uhDRCtnmZLMNIVzSuI4amJJUCnSYTjBXtoH/jUphyCzavA1zKeYP+/DskKq6YWUn6amikqc6MHXBicyIaS82rw=="
+  },
+  "Patua One": {
+    "version": "5.3.1",
+    "integrity": "sha512-Iw3wSlTJ9eme9EKfHMIoppLjO1+la6osfnvivE72M3jEGdIcN05SDWJe5uCfX01WBo3tu/fa6PWEXd9UMDAsJA=="
+  },
+  "Permanent Marker": {
+    "version": "5.3.1",
+    "integrity": "sha512-SFmKIu0K0K5kV1nXKgkQy/xvWv9bxaTu4+Dtylo9tbE0PQZYgyR2L1Q5au0jX8oou+YK81hpwILA9z7/fgSy5w=="
+  },
+  "Playfair Display": {
+    "version": "5.3.1",
+    "integrity": "sha512-mdMgIReoDsChVlJ+HMEVLtSV0TdeMA0mCQxmMuBZhPQvJ2Cz92swOUx7L+f7tgZBj+iJF51auwTsAoItvL+ehw=="
+  },
+  "Poppins": {
+    "version": "5.3.1",
+    "integrity": "sha512-sH7ktN6Hs8VatX6SgvQCVDXk3HonZZNMPhjJT3PaY/4qhzDWKDcqydQG/550sqbjiSLrEqHTsr0EnAT+zcgq/A=="
+  },
+  "Public Sans": {
+    "version": "5.3.1",
+    "integrity": "sha512-CqFfKAccDwwTjSB+8xcAyiCbOcd9V35/Jm/X01OjmAkzTX5+MO78vw09oNfX9qxYcdEf+/wTc0X0SjcEIkMXEQ=="
+  },
+  "Questrial": {
+    "version": "5.3.1",
+    "integrity": "sha512-dOicOxeo8AkivM3WgeqlV+5Ow/LI8+30exEqPLeXLl7Z8C8BmUabQ4om/VyPn/MTNZtvyDNQMZyIILItwUGT7g=="
+  },
+  "Quicksand": {
+    "version": "5.3.1",
+    "integrity": "sha512-R4VuDKT7ALVqiCb9NdKYklLvJMm/WKwYJSOOAvY4TC7N5cMLXUbV1JVdqLVsMg9dP/qW5J3HvvMYJbTEsHV2ng=="
+  },
+  "Raleway": {
+    "version": "5.3.1",
+    "integrity": "sha512-TGHi5mqPBSOYs4SwDNbrcwxbDRiLAx2EJSLKtSQKYCcClB+MLKIDWm7SIpurYlxOCB1cJnfTxlDx5JQblqIh8A=="
+  },
+  "Red Hat Display": {
+    "version": "5.3.1",
+    "integrity": "sha512-2w7CPSrp5i+b2eNIJPuhrcsoIWw9HOF12OXxtPq9vru4HgpvwbVhIhvcUfrPF9BEtFyuxAVFWlQMbRUIF7ubOg=="
+  },
+  "Righteous": {
+    "version": "5.3.1",
+    "integrity": "sha512-fVbPFYEW2YjmaV2x87wdT42JaC1247ok3FAEi6SiXpJJh32N5gAMIbLQp1ML5wk/4ocmMCychUr9Ht4bFTKSOA=="
+  },
+  "Roboto": {
+    "version": "5.3.1",
+    "integrity": "sha512-EwmnbMFAw4WSkTuo6P2UFdOxW5EEN/A2dVMWy1w22/NXbH2yo0opHgaN95lbdKYoGsWBv11LbTesm8oX42DijQ=="
+  },
+  "Rozha One": {
+    "version": "5.3.1",
+    "integrity": "sha512-r/0oh9jWiMxhejII9XroyCoS+PohcLR21nXoRtxmvOKHIZhJa2LgAtcfVsxLHVPSSr1t/M94MV3Y7ZovjFDkZA=="
+  },
+  "Rubik": {
+    "version": "5.3.1",
+    "integrity": "sha512-PfzyMlMNqx6JblIFiSv8p3YqDWubKu3HlriB5fy9R+GxsOJw7hUkxoDXxvewPhPmHW6DhIEVLvP+tJyk+cvCIA=="
+  },
+  "Russo One": {
+    "version": "5.3.1",
+    "integrity": "sha512-+KMKhGlKfnsNmiFoF8gldTDI4PznXH96uWWFwBQ3NeCQNefTkGzKd9OB9Q+Cy23fNaTx5qCJh0UkVv1cV32BIw=="
+  },
+  "Saira": {
+    "version": "5.3.1",
+    "integrity": "sha512-bryeUeS7jdNZqt70K0DuigSiZorfhnBtpCdR0gAgBlf1eOYUYwGA3gJVpQHoKRXj/rwv5KWKrlDU+r7YmNcOng=="
+  },
+  "Satisfy": {
+    "version": "5.3.1",
+    "integrity": "sha512-cLohgqlxUpQFOnMAFgV8y700M82qcnDxCIqJfY/LgzlTKuqksV+jgs1pYarUv77SfL8sDMVTAVbvHIa1oIs8sg=="
+  },
+  "Sawarabi Gothic": {
+    "version": "5.3.2",
+    "integrity": "sha512-eNm9Vio0oncBXvoxLbewP9zjwOaeL93lkT3YxC/NVF06keIR/+kTvvqbc9UHw/0Lim1ZUCApCyLkoS7pvo6DuQ=="
+  },
+  "Shadows Into Light": {
+    "version": "5.3.1",
+    "integrity": "sha512-lcbXRDGBXSeMFjH5BBKAFrol2Ef3BtoFHHQO+jlAqzmn70KV6XfqY7jiaSsgsPyfrQHSw7jwjF9x60C2OJguHA=="
+  },
+  "Sora": {
+    "version": "5.3.1",
+    "integrity": "sha512-51uJPQjPEb8Laes5+iVksx/Zv4sLPbhkF+/d6W8AlD+bsdsEQIROdCd6o9Blt3RVxwtiUup3BdoJjjVips5LGA=="
+  },
+  "Space Grotesk": {
+    "version": "5.3.1",
+    "integrity": "sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg=="
+  },
+  "Space Mono": {
+    "version": "5.3.1",
+    "integrity": "sha512-9GvOsaKXmry6gyltiNRn9fziPrYSHnAL6icqdl5KSujwjFFLaaaBjjSpZHg93LLYeoO9CQTTGpq+BH/bTmifDw=="
+  },
+  "Staatliches": {
+    "version": "5.3.1",
+    "integrity": "sha512-JzIObvtqjfNcdZYtCnkaGImJDo8m70ktstJPF7fdO7rxzSzKWHDf/TVhSC6+/zuLWtGW9Ebf2Vk5lk+DFzAlAw=="
+  },
+  "Syne": {
+    "version": "5.3.1",
+    "integrity": "sha512-vsLN6OSEUqKJ9xHf5SRUeD7Q+3GQGjxoQUFwX2s9ARtQe6yiCayfhITJVFJ+KAINdxcwM1SbFyMhyFTIPuGjmQ=="
+  },
+  "Teko": {
+    "version": "5.3.1",
+    "integrity": "sha512-jI5VDeyLsNrSefXc488LK7IfNyeQaLs2Ugl0urLXK5e46OZo7/wNiYz8Dq8CdefVCPfNsf8kEFiHqJ1SmLC68A=="
+  },
+  "Tiro Devanagari Hindi": {
+    "version": "5.3.1",
+    "integrity": "sha512-KaJr0OzuQIrm4bXDuFM+s/dz68vPAHs5tD59gYHUOHReXRykQVQxT3rT9pZttOm6y76Eouca8AtRJt/x0UkiKA=="
+  },
+  "Titillium Web": {
+    "version": "5.3.1",
+    "integrity": "sha512-txF29UZsXLU2PJIEGDB5gvgeyk97GX/M2gE4NYkO6eY3qQhAOhAwS/pbCagr68nneGJEuL3h7ZdXX/xVmhfxvA=="
+  },
+  "Ubuntu": {
+    "version": "5.3.1",
+    "integrity": "sha512-AZ5H+B8rfUn9to13UsIG5olX+PX4f6kEMXqcHdL37n4cQqui8eL5aFvv/DnpLjJkpmZU4vK90yuUuGkUISlANQ=="
+  },
+  "Ubuntu Mono": {
+    "version": "5.3.1",
+    "integrity": "sha512-iIKEl2UWcwwZFyOsACG+hSjk2h8ixskhNui/S881ZzIuVVPAlzZ9fXwLR3PtwsKwZgEt3vc4Tj+WCcbpBNz6Mw=="
+  },
+  "Urbanist": {
+    "version": "5.3.1",
+    "integrity": "sha512-AFSOQIHZRTNhKOG1u8ci9E3aQW1kYQ7k7VaCU7zL4nLYL1wEB+LG6SYFpRFjmaBJjWS9pNNSzUrcUttRPG6MBA=="
+  },
+  "Varela Round": {
+    "version": "5.3.1",
+    "integrity": "sha512-hjaPScNemIqr8WtI0yjIaHwU685uxT1sAw61E9h/rEGi29O5y4lVdMHHXs2brfx0lTFVZ2m1bO59CUi6fY8emQ=="
+  },
+  "Work Sans": {
+    "version": "5.3.1",
+    "integrity": "sha512-ay4oQBEKhSsNNqWHULyZbhRRuhLAHypibz/sKpCLN9gGM9x4zWCsbx59FUlQ60aqI+VrSwGabEJXxPZ67btXyQ=="
+  },
+  "Yellowtail": {
+    "version": "5.3.1",
+    "integrity": "sha512-r2yZo8tmcHyoIwiOksMXhJcIxfWDVAq6JdRun2zlU/2dmd4wcr62m8MtCgoT5pp8tbu9LNfipG1rPy/n8V1e4w=="
+  }
+}

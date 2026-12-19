@@ -37,7 +37,8 @@
     "test:template-export:all-basic-scaled": "node scripts/check-template-export-parity.mjs --scope=all-basic-scaled",
     "test:template-export:all": "npm run test:template-export && npm run test:template-export:all-left && npm run test:template-export:all-right-phases && npm run test:template-export:keyframe-right-phases && npm run test:template-export:all-basic && npm run test:template-export:all-basic-scaled",
     "test:templates:all": "npm run test:template-parity && npm run test:template-visual && npm run test:template-export:all",
-    "test:contracts": "node scripts/check-api-error-policy.mjs && node scripts/check-basic-template-catalog.mjs && node scripts/check-export-pipeline-utils.mjs && npm run test:download-recovery && node scripts/check-lc-playback-completeness.mjs && node scripts/check-brand-kit-portability.mjs && npm run test:dragged-word-export && npm run test:cpt-editing && npm run test:pricing-defaults && npm run test:google-auth && npm run test:cross-network-upload && npm run test:release-metadata && npm run test:project-delivery",
+    "test:contracts": "node scripts/test-public-assets.mjs && npm run test:monitor && node scripts/check-api-error-policy.mjs && node scripts/check-basic-template-catalog.mjs && node scripts/check-export-pipeline-utils.mjs && npm run test:download-recovery && node scripts/check-lc-playback-completeness.mjs && node scripts/check-brand-kit-portability.mjs && npm run test:dragged-word-export && npm run test:cpt-editing && npm run test:pricing-defaults && npm run test:google-auth && npm run test:cross-network-upload && npm run test:release-metadata && npm run test:project-delivery",
+    "test:monitor": "node scripts/test-synthetic-health.mjs",
     "release:contracts": "node scripts/check-release-readiness.mjs",
     "release:check": "npm run release:contracts && npm run test:security:xss && npm run ci:frontend",
     "release:tree": "node scripts/check-clean-release-tree.mjs",
@@ -52,7 +53,9 @@
     "sync:firebase-auth-helpers": "node scripts/sync-firebase-auth-helpers.mjs",
     "launch:check": "npm run release:tree && npm run release:check && npm run test:templates:all && npm run security:audit && npm run ops:check && npm run privacy:audit && npm run launch:evidence",
     "perf:check": "node scripts/check-performance-budget.mjs",
-    "build:guarded": "vite build && node scripts/upload-sentry-sourcemaps.mjs && npm run perf:check",
+    "test:seo": "node scripts/check-public-seo.mjs",
+    "check:public-local": "vite build --outDir tmp/public-launch-check && node scripts/check-public-seo.mjs tmp/public-launch-check && node scripts/check-performance-budget.mjs tmp/public-launch-check && node scripts/check-public-artifact.mjs tmp/public-launch-check",
+    "build:guarded": "vite build && npm run test:seo && node scripts/upload-sentry-sourcemaps.mjs && npm run perf:check && node scripts/check-public-artifact.mjs",
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p ./tsconfig.typecheck.json && tsc -p ./tsconfig.typecheck-lib.json",
@@ -92,7 +95,8 @@
     "react-router-dom": "^7.18.1",
     "react-window": "^1.8.10",
     "tailwind-merge": "^3.0.2",
-    "tailwindcss-animate": "^1.0.7"
+    "tailwindcss-animate": "^1.0.7",
+    "web-vitals": "4.2.4"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

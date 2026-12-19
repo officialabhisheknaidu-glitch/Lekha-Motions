@@ -102,7 +102,7 @@ def _legacy_current_ref(db, uid):
     return db.collection("users").document(uid).collection("drafts").document("current")
 
 
-def list_projects(db, uid, limit=100):
+def list_projects(db, uid, limit=100, *, include_drafts=False):
     rows = []
     query = db.collection("users").document(uid).collection("projects").limit(
         max(1, min(int(limit), MAX_PROJECTS_PER_ACCOUNT))
@@ -110,6 +110,9 @@ def list_projects(db, uid, limit=100):
     for snapshot in query.stream():
         data = snapshot.to_dict() or {}
         draft = data.get("draft") or {}
+        if include_drafts:
+            rows.append(data)
+            continue
         snapshot_id = getattr(snapshot, "id", "") or str(snapshot.reference.path).rsplit("/", 1)[-1]
         rows.append({
             "project_id": snapshot_id,

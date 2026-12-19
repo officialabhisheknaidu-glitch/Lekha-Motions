@@ -200,7 +200,7 @@ class SupportRequest(BaseModel):
     issue_type: str = Field(min_length=2, max_length=80)
     job_id: str = Field(default="", max_length=128)
     payment_id: str = Field(default="", max_length=128)
-    browser_device: str = Field(min_length=2, max_length=300)
+    browser_device: str = Field(default="", max_length=300)
     media_details: str = Field(default="", max_length=500)
     description: str = Field(min_length=10, max_length=5_000)
 

@@ -51,6 +51,21 @@ class MemoryRef:
 
 
 class ExportReliabilityTests(unittest.TestCase):
+    def test_sixth_export_trims_history_once_and_preserves_recovery(self):
+        data = {("users", "one"): {"credits_remaining": 3, "subscription_tier": "free",
+                                   "history": [{"id": i} for i in range(5)]}}
+        db = MemoryRef(data)
+        user = db.collection("users").document("one")
+        with (patch.object(main.firestore, "transactional", lambda fn: fn),
+              patch.object(main.settings, "DISABLE_EXPORT_CREDIT_LIMIT", False),
+              patch.object(main.observability, "_track_event") as track):
+            for _ in range(2):
+                main.export_jobs._record_export_usage(db, user, {"id": 5}, time.time(), "six", {"success": True})
+        self.assertEqual(len(data[user.path]["history"]), 5)
+        self.assertEqual(data[user.path]["credits_remaining"], 2)
+        self.assertEqual(data[(*user.path, "export_usage", "six")]["result_payload"], {"success": True})
+        track.assert_called_once_with("repeat_export", {})
+
     def test_worker_preserves_safe_daily_limit_message(self):
         job = {"status": "queued"}
         message = "Limit reached: You can only export 3 videos per 24 hours."
@@ -90,9 +105,11 @@ class ExportReliabilityTests(unittest.TestCase):
         active = 0
         maximum = 0
         lock = threading.Lock()
+        loop_thread = threading.get_ident()
 
         def authenticate(*args):
             nonlocal active, maximum
+            self.assertNotEqual(threading.get_ident(), loop_thread)
             with lock:
                 active += 1
                 maximum = max(maximum, active)
@@ -100,6 +117,10 @@ class ExportReliabilityTests(unittest.TestCase):
             with lock:
                 active -= 1
             return {"uid": f"user-{threading.get_ident()}"}
+
+        def enqueue(*args, **kwargs):
+            self.assertNotEqual(threading.get_ident(), loop_thread)
+            time.sleep(0.08)
 
         req = main.api_models.ExportRequest(file_id=FILE_ID, captions=[{"id": "1", "text": "Hello", "start_time": 0, "end_time": 1}])
         router = main.export_api
@@ -118,6 +139,7 @@ class ExportReliabilityTests(unittest.TestCase):
             patch.object(main.settings, "_IS_PRODUCTION", True),
             patch.object(main.app_state, "_export_queue", SimpleNamespace()),
             patch.object(main.request_security, "_authenticate_media_request", side_effect=authenticate),
+            patch.object(main.media_records, "_protect_source_for_job"),
             patch.object(main.operator_controls, "_assert_service_available"),
             patch.object(main.request_guards, "_get_recent_export_failures", return_value=[]),
             patch.object(main.request_guards, "_idem_get", return_value=None),
@@ -127,7 +149,7 @@ class ExportReliabilityTests(unittest.TestCase):
             patch.object(main.export_jobs, "_set_export_job"),
             patch.object(main.media_records, "_source_duration_hint", return_value=12),
             patch.object(main.export_api, "_render_queue_for", return_value=SimpleNamespace()),
-            patch.object(main.export_api, "_enqueue_export_job", side_effect=lambda *a, **kw: time.sleep(0.08)),
+            patch.object(main.export_api, "_enqueue_export_job", side_effect=enqueue),
             patch.object(main.observability, "_audit_action"),
         ):
             results = asyncio.run(probe())

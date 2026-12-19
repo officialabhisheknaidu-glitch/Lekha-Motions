@@ -14,6 +14,30 @@ assert.ok(elapsed > 10 * 60 * 1000, 'a valid job can outlive the old ten-minute 
 assert.ok(EXPORT_MONITOR_WINDOW_MS >= 60 * 60 * 1000)
 
 const pollIntervals = []
+for (const error of [
+  { status: 404, data: { message: 'Application not found' } },
+  { status: 401 }, { status: 403 }, new DOMException('Changed account', 'AbortError'),
+]) {
+  await assert.rejects(monitorExportStatus({
+    sleep: async () => assert.fail('Permanent errors must stop polling without expiring the receipt'),
+    request: async () => { throw error },
+  }), actual => actual === error && !actual.exportStatus)
+}
+const missing = { status: 404, data: { detail: 'Export job not found' } }
+let misses = 0
+await assert.rejects(monitorExportStatus({
+  sleep: async () => {},
+  request: async () => { misses += 1; throw missing },
+}), error => error.exportStatus === 'missing')
+assert.equal(misses, 4)
+const intermittent = [missing, missing, missing, { status: 503 }, missing, { status: 429 }]
+await monitorExportStatus({
+  sleep: async () => {},
+  request: async () => {
+    if (intermittent.length) throw intermittent.shift()
+    return { status: 'completed' }
+  },
+})
 let pollRequests = 0
 await monitorExportStatus({
   now: () => 25000,

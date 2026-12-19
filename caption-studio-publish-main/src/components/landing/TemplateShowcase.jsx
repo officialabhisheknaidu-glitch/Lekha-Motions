@@ -10,7 +10,7 @@ const demos = [
     take: 'Take 01',
     label: 'One-click templates',
     title: 'Upload, transcribe, apply a template.',
-    description: 'A real edit inside Lekha, from upload to an animated template, in any language, ready to export.',
+    description: 'Follow a recording from upload to transcription, then apply an animated template.',
     duration: '20 sec',
   },
   {
@@ -32,10 +32,11 @@ const proofPoints = [
 ]
 
 function FilmCard({ demo, index }) {
-  const [playbackState, setPlaybackState] = useState('loading')
+  const [playbackState, setPlaybackState] = useState('idle')
 
   return (
     <motion.article
+      onViewportEnter={() => setPlaybackState(state => state === 'idle' ? 'loading' : state)}
       initial={{ opacity: 0, y: 28 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.2 }}
@@ -58,15 +59,15 @@ function FilmCard({ demo, index }) {
       <div className="relative aspect-video overflow-hidden bg-black">
         <video
           className="h-full w-full object-contain"
-          autoPlay
+          autoPlay={playbackState !== 'idle'}
           muted
           loop
           playsInline
           controls
-          preload="auto"
-          poster={demo.poster}
+          preload="none"
+          poster={playbackState === 'idle' ? undefined : demo.poster}
           aria-label={`${demo.label} product film`}
-          onLoadStart={() => setPlaybackState('loading')}
+          src={playbackState === 'idle' ? undefined : demo.src}
           onCanPlay={(event) => {
             setPlaybackState('ready')
             event.currentTarget.play().catch(() => {})
@@ -75,7 +76,6 @@ function FilmCard({ demo, index }) {
           onWaiting={() => setPlaybackState('loading')}
           onError={() => setPlaybackState('error')}
         >
-          <source src={demo.src} type="video/mp4" />
           Your browser does not support embedded videos.
         </video>
 
