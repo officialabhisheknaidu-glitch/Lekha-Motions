@@ -141,8 +141,8 @@ function tokenClaims(token) {
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
     const bytes = Uint8Array.from(atob(payload), (character) => character.charCodeAt(0))
     const claims = JSON.parse(new TextDecoder().decode(bytes))
-    return claims
-  } catch { return '' }
+    return claims && typeof claims === 'object' && !Array.isArray(claims) ? claims : null
+  } catch { return null }
 }
 
 function sleep(ms) {

@@ -34,6 +34,15 @@ describe('API authentication session boundaries', () => {
     } finally { window.removeEventListener('auth:logout', logout) }
   })
 
+  it('leaves opaque credentials for server verification without treating String.sub as an account ID', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response('{"success":true}', { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    const request = { ...options(), body: JSON.stringify({ id_token: 'opaque-fixture' }) }
+    expect(await apiRequest('/api/draft/save', request)).toEqual({ success: true })
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(fixture.auth.currentUser.getIdToken).not.toHaveBeenCalled()
+  })
+
   it('still refreshes expired authentication for the same account', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 401 }))
       .mockResolvedValueOnce(new Response('{"success":true}', { status: 200 }))
