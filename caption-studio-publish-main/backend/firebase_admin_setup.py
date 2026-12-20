@@ -5,7 +5,6 @@ import math
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 import firebase_admin
 from firebase_admin import credentials, auth, firestore
 from google.cloud import storage as gcs_storage
@@ -693,12 +692,18 @@ def upload_to_firebase_storage(
     """
     safe_remote = str(remote_path or "").strip()
     parts = safe_remote.split("/")
-    path = Path(local_path)
     try:
-        resolved = path.resolve(strict=True)
-        root = Path(export_directory).resolve(strict=True)
-        valid_path = not path.is_symlink() and resolved.parent == root and resolved.is_file()
-        if not valid_path or resolved.stat().st_size <= 0:
+        root = os.path.realpath(export_directory)
+        filename = os.path.basename(local_path)
+        if not filename or filename in {".", ".."} or any(ch in filename for ch in "/\\:\x00"):
+            return None
+        candidate = os.path.join(root, filename)
+        resolved = os.path.realpath(candidate)
+        if not resolved.startswith(root + os.sep) or os.path.dirname(resolved) != root:
+            return None
+        if os.path.normcase(os.path.abspath(local_path)) != os.path.normcase(resolved):
+            return None
+        if not os.path.isfile(resolved) or os.path.getsize(resolved) <= 0:
             return None
     except (OSError, ValueError, RuntimeError):
         return None

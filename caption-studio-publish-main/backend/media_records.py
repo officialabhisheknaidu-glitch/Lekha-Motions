@@ -50,15 +50,19 @@ def _validate_file_id(file_id: str) -> bool:
 
 def safe_artifact_path(directory: str, filename: str) -> str:
     """Resolve a server-generated artifact only as a direct child of its directory."""
-    if not filename or pathlib.Path(filename).name != filename or filename in {".", ".."}:
+    name = os.path.basename(filename)
+    if not name or name != filename or name in {".", ".."}:
         raise ValueError("Invalid media artifact filename")
-    if any(char in filename for char in "/\\:\x00"):
+    if any(char in name for char in "/\\:\x00"):
         raise ValueError("Invalid media artifact filename")
-    parent = pathlib.Path(directory).resolve()
-    path = parent / filename
-    if path.resolve().parent != parent or path.is_symlink():
+    parent = os.path.realpath(directory)
+    candidate = os.path.join(parent, name)
+    resolved = os.path.realpath(candidate)
+    if not resolved.startswith(parent + os.sep) or os.path.dirname(resolved) != parent:
         raise ValueError("Media artifact escapes its directory")
-    return str(path)
+    if os.path.normcase(resolved) != os.path.normcase(candidate):
+        raise ValueError("Media artifact cannot be a symbolic link")
+    return resolved
 
 
 def _safe_find_upload(file_id: str) -> Optional[str]:
