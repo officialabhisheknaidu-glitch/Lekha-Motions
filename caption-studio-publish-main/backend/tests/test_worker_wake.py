@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import fakeredis
 
@@ -182,9 +182,51 @@ class WakeEndpointTests(unittest.TestCase):
         self.assertEqual(self.post(self.secret), 202)
         self.assertTrue(self.state.requested.is_set())
 
-    def test_health_reports_alive(self):
-        with urllib.request.urlopen(f"{self.base}/health", timeout=5) as response:
-            self.assertEqual(json.loads(response.read())["status"], "alive")
+    def test_health_reports_alive_without_connecting_to_redis(self):
+        with patch.object(worker, "connect_redis") as connect:
+            with urllib.request.urlopen(f"{self.base}/health", timeout=5) as response:
+                self.assertEqual(json.loads(response.read())["status"], "alive")
+            connect.assert_not_called()
+
+    def test_readiness_checks_redis_and_closes_the_client(self):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.ping.return_value = True
+        with patch.object(worker, "REDIS_URL", "redis://localhost"), \
+             patch.dict(worker.WORKER_STATE, {"draining": False}), \
+             patch.object(worker, "connect_redis", return_value=client) as connect:
+            for path in ("/api/health/readiness", "/ready"):
+                with urllib.request.urlopen(f"{self.base}{path}", timeout=5) as response:
+                    data = json.loads(response.read())
+                    self.assertEqual(response.status, 200)
+                    self.assertTrue(data["ready"])
+            self.assertEqual(client.ping.call_count, 2)
+            self.assertEqual(client.__exit__.call_count, 2)
+            self.assertFalse(connect.call_args.kwargs["socket_keepalive"])
+
+    def test_readiness_fails_closed_on_queue_error(self):
+        client = MagicMock()
+        client.__enter__.return_value = client
+        client.ping.side_effect = worker.redis.ConnectionError("queue unavailable")
+        with patch.object(worker, "REDIS_URL", "redis://localhost"), \
+             patch.dict(worker.WORKER_STATE, {"draining": False}), \
+             patch.object(worker, "connect_redis", return_value=client):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(f"{self.base}/ready", timeout=5)
+            self.assertEqual(caught.exception.code, 503)
+            self.assertFalse(json.loads(caught.exception.read())["ready"])
+            client.__exit__.assert_called_once()
+            self.assertFalse(self.state.requested.is_set())
+
+    def test_readiness_fails_without_a_connection_when_shutting_down(self):
+        with patch.object(worker, "REDIS_URL", "redis://localhost"), \
+             patch.dict(worker.WORKER_STATE, {"draining": True}), \
+             patch.object(worker, "connect_redis") as connect:
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(f"{self.base}/ready", timeout=5)
+            self.assertEqual(caught.exception.code, 503)
+            self.assertFalse(json.loads(caught.exception.read())["ready"])
+            connect.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -12,7 +12,10 @@ let scenario = {}
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, 'http://fixture.invalid')
   response.setHeader('Content-Type', 'application/json')
-  if (url.pathname === '/api/health/readiness') {
+  if (url.pathname === '/worker/api/health/readiness') {
+    if (scenario.workerUnavailable) response.statusCode = 503
+    response.end(JSON.stringify(scenario.workerReadinessMissing ? {} : { ready: scenario.workerReady !== false }))
+  } else if (url.pathname === '/api/health/readiness') {
     response.end(JSON.stringify({ ready: scenario.ready !== false }))
   } else if (url.pathname.endsWith('/api/version')) {
     const worker = url.pathname.startsWith('/worker/')
@@ -56,6 +59,9 @@ const cases = [
   ['schema mismatch', { worker: { schema_version: 2 } }, 'worker-1 metadata schema missing or unsupported'],
   ['environment mismatch', { worker: { environment: 'staging' } }, 'worker-1 release environment mismatch'],
   ['API not ready', { ready: false }, 'backend readiness does not report ready:true'],
+  ['worker not ready', { workerReady: false }, 'worker-1 readiness does not report ready:true'],
+  ['worker readiness missing', { workerReadinessMissing: true }, 'worker-1 readiness does not report ready:true'],
+  ['worker readiness unavailable', { workerUnavailable: true }, 'worker-1 readiness unavailable'],
   ['HTML SHA mismatch', { htmlSha: 'b'.repeat(40) }, 'frontend release mismatch'],
 ]
 try {

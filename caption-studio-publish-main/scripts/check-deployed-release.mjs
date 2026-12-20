@@ -59,6 +59,14 @@ const components = [{ name: 'api', component: 'api', metadata: version }]
 for (const { name, component, origin, pathname } of deploymentComponentTargets(frontendOrigin, marketingOrigin, workerOrigins)) {
   try { components.push({ name, component, metadata: await get(`${origin}${pathname}`) }) }
   catch { failures.push(`${name} release metadata unavailable`) }
+  if (component === 'worker') {
+    try {
+      const workerReadiness = await get(`${origin}/api/health/readiness`)
+      if (workerReadiness?.ready !== true) failures.push(`${name} readiness does not report ready:true`)
+    } catch {
+      failures.push(`${name} readiness unavailable`)
+    }
+  }
 }
 if (!workerOrigins.length) failures.push('Worker verification requires DEPLOY_VERIFY_WORKER_URLS from the private operator network')
 for (const { name, component, metadata } of components) {

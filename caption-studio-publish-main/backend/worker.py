@@ -8,6 +8,8 @@ import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from rq import Worker
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
 try:
     from . import main as api
@@ -295,6 +297,21 @@ def _drain_loop(state, queue_names, *, drain=None):
         print(json.dumps({"event": "worker_idle" if keep_serving else "worker_stopped"}), flush=True)
 
 
+def _wake_worker_ready():
+    """Check queue access on demand without retaining a Redis socket."""
+    if WORKER_STATE["draining"] or not REDIS_URL:
+        return False
+    try:
+        with connect_redis(
+            REDIS_URL, socket_connect_timeout=2, socket_timeout=2,
+            socket_keepalive=False, health_check_interval=0,
+            retry=Retry(NoBackoff(), 0),
+        ) as connection:
+            return bool(connection.ping())
+    except Exception:
+        return False
+
+
 def _wake_handler(state):
     import hmac
 
@@ -308,8 +325,13 @@ def _wake_handler(state):
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path in ("/health", "/api/health", "/api/health/readiness", "/ready"):
+            if self.path in ("/health", "/api/health"):
                 self._reply(200, {"status": "alive", "role": "worker", "draining": state.running})
+            elif self.path in ("/api/health/readiness", "/ready"):
+                ready = _wake_worker_ready()
+                self._reply(200 if ready else 503, {
+                    "ready": ready, "status": "alive", "role": "worker", "draining": state.running,
+                })
             elif self.path in ("/api/version", "/release.json"):
                 self._reply(200, release_metadata("worker"))
             else:
