@@ -5,6 +5,7 @@ import math
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 import firebase_admin
 from firebase_admin import credentials, auth, firestore
 from google.cloud import storage as gcs_storage
@@ -683,18 +684,29 @@ def upload_to_firebase_storage(
     remote_path: str,
     content_type: str = "video/mp4",
     expiration_hours: int = 24,
+    *,
+    export_directory: str,
 ):
     """
-    Uploads a local file to Firebase Storage.
+    Uploads a file from the configured export directory to Firebase Storage.
     Returns a signed download URL valid for the specified hours, or None on failure.
     """
     safe_remote = str(remote_path or "").strip()
-    if (
-        not safe_remote.startswith("exports/")
-        or not os.path.isfile(local_path)
-        or os.path.getsize(local_path) <= 0
-    ):
+    parts = safe_remote.split("/")
+    path = Path(local_path)
+    try:
+        resolved = path.resolve(strict=True)
+        root = Path(export_directory).resolve(strict=True)
+        valid_path = not path.is_symlink() and resolved.parent == root and resolved.is_file()
+        if not valid_path or resolved.stat().st_size <= 0:
+            return None
+    except (OSError, ValueError, RuntimeError):
         return None
+    if len(parts) != 3 or parts[0] != "exports" or any(part in {"", ".", ".."} for part in parts):
+        return None
+    if any(ch in safe_remote for ch in "\\:\x00") or not parts[-1].endswith(".mp4"):
+        return None
+    local_path = str(resolved)
     if s3_is_configured():
         ttl = max(1, min(int(expiration_hours), 72))
         try:

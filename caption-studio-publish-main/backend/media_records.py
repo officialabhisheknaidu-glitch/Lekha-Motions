@@ -48,24 +48,42 @@ def _validate_file_id(file_id: str) -> bool:
         return False
 
 
+def safe_artifact_path(directory: str, filename: str) -> str:
+    """Resolve a server-generated artifact only as a direct child of its directory."""
+    if not filename or pathlib.Path(filename).name != filename or filename in {".", ".."}:
+        raise ValueError("Invalid media artifact filename")
+    if any(char in filename for char in "/\\:\x00"):
+        raise ValueError("Invalid media artifact filename")
+    parent = pathlib.Path(directory).resolve()
+    path = parent / filename
+    if path.resolve().parent != parent or path.is_symlink():
+        raise ValueError("Media artifact escapes its directory")
+    return str(path)
+
+
 def _safe_find_upload(file_id: str) -> Optional[str]:
     """Return the full path of the uploaded file for *file_id*, or None.
     Validates UUID format and guards against directory traversal."""
     if not _validate_file_id(file_id):
         return None
-    real_dir = os.path.realpath(settings.UPLOAD_DIR)
-    for f in os.listdir(settings.UPLOAD_DIR):
-        if f.startswith(file_id):
-            candidate = os.path.realpath(os.path.join(settings.UPLOAD_DIR, f))
-            if candidate.startswith(real_dir + os.sep):
-                return os.path.join(settings.UPLOAD_DIR, f)
+    for filename in os.listdir(settings.UPLOAD_DIR):
+        entry = pathlib.Path(filename)
+        if entry.stem != file_id or entry.suffix.lstrip(".").lower() not in settings.ALLOWED_EXTENSIONS:
+            continue
+        try:
+            candidate = safe_artifact_path(settings.UPLOAD_DIR, filename)
+        except ValueError:
+            continue
+        if os.path.isfile(candidate):
+            return candidate
     metadata = _load_upload_metadata(file_id)
     remote_path = str(metadata.get("remote_path") or "")
     extension = str(metadata.get("extension") or pathlib.Path(remote_path).suffix.lstrip(".")).lower()
     if not remote_path.startswith("uploads/") or extension not in settings.ALLOWED_EXTENSIONS:
         return None
-    target = os.path.realpath(os.path.join(settings.UPLOAD_DIR, f"{file_id}.{extension}"))
-    if not target.startswith(real_dir + os.sep):
+    try:
+        target = safe_artifact_path(settings.UPLOAD_DIR, f"{file_id}.{extension}")
+    except ValueError:
         return None
     partial = f"{target}.part-{uuid.uuid4().hex}"
     try:

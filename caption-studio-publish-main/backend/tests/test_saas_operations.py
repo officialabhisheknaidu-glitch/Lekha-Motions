@@ -123,7 +123,7 @@ class OperationsTests(unittest.TestCase):
               patch.object(storage, "get_db", return_value=None), patch.object(storage, "s3_signed_download_url") as sign):
             media = Path(folder) / "sample.mp4"
             media.write_bytes(b"fixture")
-            self.assertIsNone(storage.upload_to_firebase_storage(str(media), "exports/demo/sample.mp4"))
+            self.assertIsNone(storage.upload_to_firebase_storage(str(media), "exports/demo/sample.mp4", export_directory=folder))
             delete.assert_called_once_with("exports/demo/sample.mp4")
             sign.assert_not_called()
 

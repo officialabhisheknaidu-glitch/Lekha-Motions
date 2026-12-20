@@ -480,6 +480,23 @@ class ProductionBoundaryTests(unittest.TestCase):
         self.assertNotIn("shell", kwargs)
         with self.assertRaises(ValueError):
             run_media_command("ffmpeg anything")
+        with patch("media_commands.subprocess.run") as run:
+            for command, options in (
+                (["/tmp/ffmpeg", "-version"], {}),
+                (["ffprobe", "-version"], {"executable": "other"}),
+                (["ffmpeg", "-version"], {"shell": True}),
+                ([], {}),
+            ):
+                with self.assertRaises(ValueError):
+                    run_media_command(command, **options)
+            run.assert_not_called()
+
+    def test_artifact_path_is_a_direct_child(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(Path(main.media_records.safe_artifact_path(folder, "export.mp4")).name, "export.mp4")
+            for filename in ("../other.mp4", "sub/other.mp4", "sub\\other.mp4", "C:other.mp4", ".."):
+                with self.assertRaises(ValueError):
+                    main.media_records.safe_artifact_path(folder, filename)
 
     def test_real_ffprobe_rejects_network_playlist_and_malformed_media(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -143,7 +143,12 @@ def create_support_request(req: api_models.SupportRequest, request: Request, res
         raise HTTPException(status_code=429, detail="Too many support requests. Please wait before trying again.")
 
     email = req.account_email.strip().lower()
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+    local, separator, domain = email.partition("@")
+    before_dot, dot, after_dot = domain.rpartition(".")
+    if (
+        not separator or not local or not dot or not before_dot or not after_dot
+        or "@" in domain or any(char.isspace() for char in email)
+    ):
         raise HTTPException(status_code=422, detail="Enter a valid account email address.")
     db = firebase_admin_setup.get_db()
     if not db:

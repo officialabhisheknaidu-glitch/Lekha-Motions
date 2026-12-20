@@ -31,6 +31,11 @@ snapshot = folder / f"{args.role}.json"
 prepared = folder / f"{args.role}.prepared.json"
 
 
+def write_private_file(path, content):
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "w") as handle:
+        handle.write(content)
+
+
 def exists(container):
     return subprocess.run(["docker", "inspect", container], stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL).returncode == 0
@@ -69,18 +74,17 @@ if args.action == "prepare":
     env = dict(line.split("=", 1) for line in raw.splitlines() if "=" in line and not line.lstrip().startswith("#"))
     if any("\n" in value or "\r" in value for value in env.values()):
         raise SystemExit("Multiline environment value cannot safely use Docker env-file")
-    snapshot.write_text(json.dumps(config))
-    snapshot.chmod(0o600)
-    env_file.write_text("".join(f"{key}={value}\n" for key, value in env.items()))
-    env_file.chmod(0o600)
+    # Rollback retains the stopped container. Its full inspect output contains
+    # runtime credentials and is unnecessary in a second on-disk snapshot.
+    write_private_file(snapshot, json.dumps({"id": config["Id"], "image": config["Image"]}))
+    write_private_file(env_file, "".join(f"{key}={value}\n" for key, value in env.items()))
     docker("pull", args.image)
     image = json.loads(docker("image", "inspect", args.image))[0]
     if (image["Config"].get("Labels") or {}).get("org.opencontainers.image.revision") != args.release:
         raise SystemExit("Image revision label does not match the prepared runtime release; running container unchanged")
     docker("run", "--rm", "--network", "none", "--entrypoint", "python3", "--env-file", str(env_file), args.image,
            "/app/backend/runtime_preflight.py", "--image-release", args.release, "--secret-version", str(args.runtime_secret_version))
-    prepared.write_text(json.dumps({"image": args.image, "release": args.release, "secret_version": args.runtime_secret_version}))
-    prepared.chmod(0o600)
+    write_private_file(prepared, json.dumps({"image": args.image, "release": args.release, "secret_version": args.runtime_secret_version}))
     print(f"{name}: image pulled; root-only rollback saved", flush=True)
 elif args.action == "stop":
     if not snapshot.exists() or not prepared.exists() or exists(backup):

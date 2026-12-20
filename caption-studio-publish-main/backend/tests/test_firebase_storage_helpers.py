@@ -249,6 +249,7 @@ class FirebaseStorageHelperTests(unittest.TestCase):
                     source_path,
                     "exports/user-1/export-1.mp4",
                     expiration_hours=24,
+                    export_directory=tmpdir,
                 )
 
         self.assertEqual(url, "https://storage.test/signed-export")
@@ -300,10 +301,24 @@ class FirebaseStorageHelperTests(unittest.TestCase):
                 url = storage_helpers.upload_to_firebase_storage(
                     source_path,
                     "exports/user-1/export-1.mp4",
+                    export_directory=tmpdir,
                 )
 
         self.assertIsNone(url)
         self.assertTrue(bucket.fake_blob.deleted)
+
+    def test_export_upload_refuses_files_outside_its_export_directory(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            source_path = os.path.join(tmpdir, "export.mp4")
+            with open(source_path, "wb") as source:
+                source.write(b"fixture")
+            nested = os.path.join(tmpdir, "exports")
+            os.mkdir(nested)
+            with patch.object(storage_helpers, "s3_is_configured") as configured:
+                self.assertIsNone(storage_helpers.upload_to_firebase_storage(
+                    source_path, "exports/user-1/export-1.mp4", export_directory=nested,
+                ))
+                configured.assert_not_called()
 
     def test_signed_export_download_is_private_short_lived_and_path_scoped(self):
         bucket = FakeBucket()

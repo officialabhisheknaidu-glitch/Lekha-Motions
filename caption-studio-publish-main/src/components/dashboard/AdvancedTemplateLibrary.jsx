@@ -31,10 +31,17 @@ import {
 } from './templatePreviewScripts.js';
 import '../../styles/advancedTemplateLibrary.css';
 
-const sanitizedOriginalTemplateHtml = originalTemplateHtml
-  .replace(/<script[\s\S]*?<\/script>/gi, '')
-  .replace(/\s+bis_skin_checked="[^"]*"/gi, '')
-  .replace(/<!-- saved from url=.*?-->\s*/gi, '');
+// Only bundled source is parsed here. Browser previews receive the script-free
+// DOM serialization, while prerendering only extracts static card metadata.
+function readBundledTemplateHtml(source) {
+  if (typeof DOMParser === 'undefined') return source;
+  const doc = new DOMParser().parseFromString(source, 'text/html');
+  doc.querySelectorAll('script').forEach((node) => node.remove());
+  doc.querySelectorAll('[bis_skin_checked]').forEach((node) => node.removeAttribute('bis_skin_checked'));
+  return doc.documentElement.outerHTML;
+}
+
+const sanitizedOriginalTemplateHtml = readBundledTemplateHtml(originalTemplateHtml);
 
 const ADVANCED_TEMPLATE_PREVIEW_TIMING = Object.freeze({
   holdMs: 3300,
@@ -357,17 +364,14 @@ const FALLBACK_TEMPLATE_BLOCKS = Object.fromEntries(
 const fallbackTemplateById = Object.fromEntries(FALLBACK_TEMPLATE_PACK.map((template) => [template.id, template]));
 
 function decodeHtmlEntities(value = '') {
-  return String(value)
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+  const entities = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ', '&lt;': '<', '&gt;': '>' };
+  return String(value).replace(/&(?:amp|quot|#39|nbsp|lt|gt);/g, (entity) => entities[entity]);
 }
 
 function stripHtml(value = '') {
-  return decodeHtmlEntities(String(value).replace(/<[^>]+>/g, '')).trim();
+  if (typeof DOMParser === 'undefined') return decodeHtmlEntities(value).trim();
+  const doc = new DOMParser().parseFromString(String(value), 'text/html');
+  return (doc.body.textContent || '').replace(/\u00a0/g, ' ').trim();
 }
 
 function replaceMarkupText(markup = '', pattern, replacementText = '') {

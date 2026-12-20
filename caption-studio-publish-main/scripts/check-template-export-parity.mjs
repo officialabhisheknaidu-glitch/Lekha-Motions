@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
@@ -1443,11 +1444,19 @@ function fail(message) {
   throw new Error(`Template export parity failed: ${message}`);
 }
 
+const sanitizedDocuments = new Map();
+
 function sanitizeHtml(value = '') {
-  return String(value)
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/\s+bis_skin_checked="[^"]*"/gi, '')
-    .replace(/<!-- saved from url=.*?-->\s*/gi, '');
+  const source = String(value);
+  if (!sanitizedDocuments.has(source)) {
+    const dom = new JSDOM(source);
+    const doc = dom.window.document;
+    doc.querySelectorAll('script').forEach((node) => node.remove());
+    doc.querySelectorAll('[bis_skin_checked]').forEach((node) => node.removeAttribute('bis_skin_checked'));
+    sanitizedDocuments.set(source, dom.serialize());
+    dom.window.close();
+  }
+  return sanitizedDocuments.get(source);
 }
 
 function extractCompleteDiv(markup = '', startIndex = 0) {
@@ -1465,22 +1474,25 @@ function extractCompleteDiv(markup = '', startIndex = 0) {
 }
 
 function stripHtml(value = '') {
-  return String(value).replace(/<[^>]+>/g, '').trim();
+  return JSDOM.fragment(String(value)).textContent.trim();
 }
 
 function stripPreviewRuntimeState(markup = '', preserveInlineStyles = false) {
-  return String(markup)
-    .replace(/\s+bis_skin_checked="[^"]*"/gi, '')
-    .replace(preserveInlineStyles ? /$^/g : /\sstyle="[^"]*"/gi, '')
-    .replace(/\sclass="([^"]*)"/gi, (_, classValue) => {
-      const cleanedClassValue = String(classValue)
-        .split(/\s+/)
-        .filter((className) => className && !['active', 'visible', 'anim', preserveInlineStyles ? '' : 'on', 'in'].includes(className))
-        .join(' ');
-      return cleanedClassValue ? ` class="${cleanedClassValue}"` : '';
-    })
-    .replace(/\s+data-ti="[^"]*"/gi, '')
-    .replace(/\s+data-si="[^"]*"/gi, '');
+  const fragment = JSDOM.fragment(String(markup));
+  for (const node of fragment.querySelectorAll('*')) {
+    node.removeAttribute('bis_skin_checked');
+    node.removeAttribute('data-ti');
+    node.removeAttribute('data-si');
+    if (!preserveInlineStyles) node.removeAttribute('style');
+    if (node.hasAttribute('class')) {
+      const classes = Array.from(node.classList).filter((className) =>
+        !['active', 'visible', 'anim', preserveInlineStyles ? '' : 'on', 'in'].includes(className),
+      );
+      if (classes.length) node.setAttribute('class', classes.join(' '));
+      else node.removeAttribute('class');
+    }
+  }
+  return Array.from(fragment.childNodes, (node) => node.outerHTML ?? node.textContent).join('');
 }
 
 function findSidebarTemplateMarkup(templateSource, templateId) {

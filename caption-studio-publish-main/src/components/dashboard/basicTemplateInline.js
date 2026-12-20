@@ -139,37 +139,8 @@ export function sanitizeAppliedTemplateMarkup(markup = '', preserveInlineStyles 
     return doc.body.innerHTML;
   }
 
-  // Non-browser fallback used only before the renderer enters its Puppeteer
-  // page. Actual HTML injection always passes through the DOM allowlist above.
-  return source
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<(?:iframe|object|embed|link|meta|base|form|input|button|textarea|select)\b[\s\S]*?<\/(?:iframe|object|embed|link|meta|base|form|input|button|textarea|select)>/gi, '')
-    .replace(/<(?:iframe|object|embed|link|meta|base|form|input|button|textarea|select)\b[^>]*\/?>/gi, '')
-    .replace(/\s+bis_skin_checked="[^"]*"/gi, '')
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\s+(?:href|src|xlink:href)\s*=\s*(["'])\s*(?:javascript:|data:text\/html)[\s\S]*?\1/gi, '')
-    .replace(/\sstyle="([^"]*)"/gi, (_, styleValue) => {
-      const hiddenSlotAttr = isHiddenTemplateSlotStyle(styleValue) ? ' data-basic-hidden-slot="true"' : '';
-      return preserveInlineStyles
-        ? `${hiddenSlotAttr}${sanitizeTemplateInlineStyle(styleValue)}`
-        : hiddenSlotAttr;
-    })
-    .replace(/\sstyle='([^']*)'/gi, (_, styleValue) => {
-      const hiddenSlotAttr = isHiddenTemplateSlotStyle(styleValue) ? ' data-basic-hidden-slot="true"' : '';
-      return preserveInlineStyles
-        ? `${hiddenSlotAttr}${sanitizeTemplateInlineStyle(styleValue)}`
-        : hiddenSlotAttr;
-    })
-    .replace(/\sclass="([^"]*)"/gi, (_, classValue) => {
-      const cleanedClassValue = String(classValue)
-        .split(/\s+/)
-        .filter((className) => className && !['active', 'visible', 'anim', preserveInlineStyles ? '' : 'on', 'in'].includes(className))
-        .join(' ');
-      return cleanedClassValue ? ` class="${cleanedClassValue}"` : '';
-    })
-    .replace(/\s+data-ti="[^"]*"/gi, '')
-    .replace(/\s+data-si="[^"]*"/gi, '');
+  // Never return markup for injection without an HTML parser.
+  return '';
 }
 
 export function extractAppliedTemplateDiv(markup = '', startIndex = 0) {
@@ -524,10 +495,12 @@ export function buildAppliedBasicTemplateInlineFromMarkup(rawMarkup, templateId,
 }
 
 export function countAppliedBasicTemplatePhasesFromMarkup(rawMarkup = '') {
-  return Math.max(
-    1,
-    (sanitizeAppliedTemplateMarkup(rawMarkup).match(/class="[^"]*\bbt-cap-block\b/g) || []).length || 1,
-  );
+  // The Node parity runner reads a bundled template only to count phases.
+  // The browser always counts the allowlisted DOM markup.
+  const markup = typeof DOMParser === 'undefined'
+    ? String(rawMarkup)
+    : sanitizeAppliedTemplateMarkup(rawMarkup);
+  return Math.max(1, (markup.match(/class="[^"]*\bbt-cap-block\b/g) || []).length);
 }
 
 export const APPLIED_BASIC_TEMPLATE_HOST_OVERRIDES = `

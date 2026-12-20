@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import fs from 'fs/promises';
 import path from 'path';
 import puppeteer from 'puppeteer';
@@ -13,11 +14,19 @@ function fail(message) {
   throw new Error(`Template visual parity failed: ${message}`);
 }
 
+const sanitizedDocuments = new Map();
+
 function sanitizeHtml(value = '') {
-  return String(value)
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/\s+bis_skin_checked="[^"]*"/gi, '')
-    .replace(/<!-- saved from url=.*?-->\s*/gi, '');
+  const source = String(value);
+  if (!sanitizedDocuments.has(source)) {
+    const dom = new JSDOM(source);
+    const doc = dom.window.document;
+    doc.querySelectorAll('script').forEach((node) => node.remove());
+    doc.querySelectorAll('[bis_skin_checked]').forEach((node) => node.removeAttribute('bis_skin_checked'));
+    sanitizedDocuments.set(source, dom.serialize());
+    dom.window.close();
+  }
+  return sanitizedDocuments.get(source);
 }
 
 async function resolveChromeExecutable() {

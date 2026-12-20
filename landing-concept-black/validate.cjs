@@ -3,11 +3,13 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const vm = require('node:vm')
+const { JSDOM } = require('../caption-studio-publish-main/node_modules/jsdom')
 const assert = require('node:assert/strict')
 const catalog = require('../caption-studio-publish-main/shared/planCatalog.json')
 ;(async () => {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
-  new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1])
+  const document = new JSDOM(html).window.document
+  for (const script of document.querySelectorAll('script:not([src])')) new vm.Script(script.textContent)
   const browser = await chromium.launch({headless:true})
   const page = await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'reduce'})
   const errors = []

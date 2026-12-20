@@ -98,6 +98,9 @@ class ApiKeyRateLimiter:
 
 
 def _hash_key(value: str) -> str:
+    # These keys are independently generated from 256 bits of randomness, not
+    # human-selected passwords. A SHA-256 identifier preserves existing keys
+    # and does not retain the bearer credential in the database.
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 

@@ -263,7 +263,9 @@ document.getElementById('export-hit').addEventListener('click', openSheet)
 /* ---------- boot ---------- */
 const qs = new URLSearchParams(location.search)
 const bg = document.getElementById('bg')
-bg.src = qs.get('bg') || 'takes/export-bg.mp4'
+const requestedBackground = qs.get('bg') || 'takes/export-bg.mp4'
+const permittedBackground = /^takes\/[A-Za-z0-9_-]+\.mp4$/.test(requestedBackground)
+bg.src = permittedBackground ? requestedBackground : 'takes/export-bg.mp4'
 const [hx, hy, hw, hh] = (qs.get('hit') || '1616,15,155,43').split(',').map(Number)
 Object.assign(document.getElementById('export-hit').style, { left: `${hx}px`, top: `${hy}px`, width: `${hw}px`, height: `${hh}px` })
 window.ready = Promise.all([

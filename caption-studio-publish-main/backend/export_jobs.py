@@ -633,7 +633,7 @@ async def _process_export_job_core(req: api_models.ExportRequest, uid: str, rid:
         fps=preset["fps"],
         export_aspect_ratio=req.export_aspect_ratio,
     )
-    cached_render_path = os.path.join(settings.RENDER_CACHE_DIR, f"{request_hash}.mp4")
+    cached_render_path = media_records.safe_artifact_path(settings.RENDER_CACHE_DIR, f"{request_hash}.mp4")
     template_export_active = bool(
         server_style.get("template_id")
         or server_style.get("template_20_id")
@@ -649,7 +649,7 @@ async def _process_export_job_core(req: api_models.ExportRequest, uid: str, rid:
     )
 
     output_filename = f"export_{req.file_id}_{request_hash[:12]}.mp4"
-    output_path = os.path.join(settings.EXPORT_DIR, output_filename)
+    output_path = media_records.safe_artifact_path(settings.EXPORT_DIR, output_filename)
     render_started_at = time.time()
     style_with_quality = {
         **server_style,
@@ -741,7 +741,8 @@ async def _process_export_job_core(req: api_models.ExportRequest, uid: str, rid:
     try:
         remote_path = f"exports/{uid}/{output_filename}"
         firebase_url = firebase_admin_setup.upload_to_firebase_storage(
-            output_path, remote_path, "video/mp4", retention_hours
+            output_path, remote_path, "video/mp4", retention_hours,
+            export_directory=settings.EXPORT_DIR,
         )
     except Exception as e:
         observability._log(rid, f"Firebase upload failed, using local export: {e}")
