@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from '../AuthContext'
 
 const firebase = vi.hoisted(() => ({
   auth: { currentUser: null },
+  initializeFirebaseAppCheck: vi.fn(),
   getRedirectResult: null,
   onAuthStateChanged: null,
   signInAnonymously: null,
@@ -16,6 +17,11 @@ vi.mock('../../lib/firebaseLoader', () => ({ loadFirebase }))
 vi.mock('../../lib/apiClient', () => ({ apiRequest: vi.fn() }))
 vi.mock('@/components/ui/use-toast', () => ({ toast: vi.fn() }))
 
+function RefreshProbe({ onResult }) {
+  const { currentUser, refreshUserData } = useAuth()
+  return <button type="button" disabled={!currentUser} onClick={() => refreshUserData().then(onResult, onResult)}>refresh</button>
+}
+
 function Probe() {
   const { isLoadingAuth, logout } = useAuth()
   return <button type="button" onClick={logout}>{isLoadingAuth ? 'loading' : 'ready'}</button>
@@ -25,6 +31,7 @@ let idleCallback
 beforeEach(() => {
   window.sessionStorage.clear()
   firebase.auth.currentUser = null
+  firebase.initializeFirebaseAppCheck.mockClear()
   vi.mocked(apiRequest).mockReset()
   idleCallback = null
   firebase.getRedirectResult = vi.fn(async () => null)
@@ -97,6 +104,7 @@ describe('Firebase loading', () => {
     vi.mocked(apiRequest).mockResolvedValue({ user: { uid: 'a' } })
     render(<AuthProvider><Probe /></AuthProvider>)
     await waitFor(() => expect(screen.getByRole('button').textContent).toBe('ready'))
+    expect(firebase.initializeFirebaseAppCheck).toHaveBeenCalledTimes(1)
     expect(apiRequest).toHaveBeenCalledTimes(1)
     expect(JSON.parse(vi.mocked(apiRequest).mock.calls[0][1].body).adult_confirmed).toBe(true)
     expect(window.sessionStorage.getItem('lekha.pendingConsent.v2')).toBeNull()
@@ -115,6 +123,24 @@ describe('Firebase loading', () => {
     await waitFor(() => expect(firebase.signOut).toHaveBeenCalledWith(firebase.auth))
     expect(JSON.parse(vi.mocked(apiRequest).mock.calls[0][1].body).adult_confirmed).toBe(false)
     expect(window.sessionStorage.getItem('lekha.pendingConsent.v2')).toBeNull()
+  })
+
+  it.each([401, 403, 409])('never reads Firestore when account refresh is rejected (%s)', async (status) => {
+    window.history.pushState({}, '', '/login')
+    const user = { uid: 'a', getIdToken: async () => 'tok' }
+    firebase.auth.currentUser = user
+    firebase.onAuthStateChanged.mockImplementation((_auth, change) => { change(user); return vi.fn() })
+    firebase.db = {}
+    firebase.doc = vi.fn()
+    firebase.getDoc = vi.fn()
+    const rejection = Object.assign(new Error('Request rejected'), { status })
+    vi.mocked(apiRequest).mockResolvedValueOnce({ user: { uid: 'a' } }).mockRejectedValueOnce(rejection)
+    const result = vi.fn()
+    render(<AuthProvider><RefreshProbe onResult={result} /></AuthProvider>)
+    await waitFor(() => expect(screen.getByRole('button').disabled).toBe(false))
+    await act(async () => fireEvent.click(screen.getByRole('button')))
+    expect(result).toHaveBeenCalledWith(rejection)
+    expect(firebase.getDoc).not.toHaveBeenCalled()
   })
 
   it('signs out through the loaded module', async () => {

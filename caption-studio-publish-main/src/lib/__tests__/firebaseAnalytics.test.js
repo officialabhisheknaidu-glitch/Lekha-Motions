@@ -8,8 +8,13 @@ const analytics = vi.hoisted(() => ({
 }))
 vi.mock('firebase/analytics', () => analytics)
 vi.mock('firebase/app', () => ({ initializeApp: options => ({ options }) }))
+const security = vi.hoisted(() => ({
+  getAuth: vi.fn(() => ({})),
+  getToken: vi.fn(async () => ({ token: 'attested' })),
+  initializeAppCheck: vi.fn(() => ({})),
+}))
 vi.mock('firebase/auth', () => ({
-  getAuth: () => ({}),
+  getAuth: security.getAuth,
   GoogleAuthProvider: class { setCustomParameters() {} },
   signInAnonymously: vi.fn(), signInWithPopup: vi.fn(), signInWithRedirect: vi.fn(),
   getRedirectResult: vi.fn(), signOut: vi.fn(), onAuthStateChanged: vi.fn(),
@@ -18,7 +23,7 @@ vi.mock('firebase/firestore', () => ({
   getFirestore: () => ({}), doc: vi.fn(), setDoc: vi.fn(), getDoc: vi.fn(), updateDoc: vi.fn(),
 }))
 vi.mock('firebase/app-check', () => ({
-  getToken: vi.fn(), initializeAppCheck: vi.fn(), ReCaptchaEnterpriseProvider: vi.fn(),
+  getToken: security.getToken, initializeAppCheck: security.initializeAppCheck, ReCaptchaEnterpriseProvider: vi.fn(),
 }))
 
 it('allows production GA4 discovery only after adult consent and stops collection on withdrawal', async () => {
@@ -41,5 +46,38 @@ it('allows production GA4 discovery only after adult consent and stops collectio
   } finally {
     vi.unstubAllEnvs()
     window.localStorage.clear()
+  }
+})
+
+it('registers App Check before Auth restores a protected-route session, and reuses that instance', async () => {
+  vi.resetModules()
+  vi.stubEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY', 'site-test-key')
+  security.getAuth.mockClear()
+  security.initializeAppCheck.mockClear()
+  window.history.replaceState({}, '', '/login')
+  try {
+    const firebase = await import('../firebase')
+    expect(security.initializeAppCheck).toHaveBeenCalledTimes(1)
+    expect(security.initializeAppCheck.mock.invocationCallOrder[0]).toBeLessThan(security.getAuth.mock.invocationCallOrder[0])
+    expect(await firebase.getFirebaseAppCheckToken()).toBe('attested')
+    expect(security.initializeAppCheck).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.unstubAllEnvs()
+    window.history.replaceState({}, '', '/')
+  }
+})
+
+it('does not initiate attestation on a signed-out public page', async () => {
+  vi.resetModules()
+  vi.stubEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY', 'site-test-key')
+  security.initializeAppCheck.mockClear()
+  window.history.replaceState({}, '', '/')
+  try {
+    const firebase = await import('../firebase')
+    expect(security.initializeAppCheck).not.toHaveBeenCalled()
+    firebase.initializeFirebaseAppCheck()
+    expect(security.initializeAppCheck).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.unstubAllEnvs()
   }
 })

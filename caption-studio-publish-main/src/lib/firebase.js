@@ -33,6 +33,13 @@ let analytics;
 
 try {
     app = initializeApp(firebaseConfig);
+    // Register App Check before Firebase Auth restores a session on app routes.
+    // Public marketing pages still defer the provider until an actual sign-in.
+    const path = typeof window !== 'undefined' ? window.location.pathname.toLowerCase().replace(/\/$/, '') : '';
+    if (['/login', '/dashboard', '/useraccount', '/adminops'].includes(path)
+        && import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY) {
+        initializeFirebaseAppCheck();
+    }
     auth = getAuth(app);
     db = getFirestore(app);
     googleProvider = new GoogleAuthProvider();
@@ -65,7 +72,7 @@ try {
     console.warn("Firebase failed to initialize. Running in local dev mode without Firebase.", error.message);
 }
 
-export async function getFirebaseAppCheckToken(forceRefresh = false) {
+export function initializeFirebaseAppCheck() {
     // Public pages do not need attestation. Starting reCAPTCHA on module load
     // produces third-party timeouts in privacy-restricted browsers even when
     // visitors only read help or legal content. Protected API requests still
@@ -74,15 +81,20 @@ export async function getFirebaseAppCheckToken(forceRefresh = false) {
         const siteKey = String(import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY || '').trim()
         if (!app || !siteKey) {
             if (import.meta.env.PROD) throw new Error('App security verification is not configured.')
-            return ''
+            return null
         }
         appCheck = initializeAppCheck(app, {
             provider: new ReCaptchaEnterpriseProvider(siteKey),
             isTokenAutoRefreshEnabled: true,
         })
     }
-    if (!appCheck) return '';
-    const result = await getToken(appCheck, forceRefresh);
+    return appCheck;
+}
+
+export async function getFirebaseAppCheckToken(forceRefresh = false) {
+    const instance = initializeFirebaseAppCheck();
+    if (!instance) return '';
+    const result = await getToken(instance, forceRefresh);
     return String(result?.token || '');
 }
 

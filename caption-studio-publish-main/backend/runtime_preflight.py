@@ -34,12 +34,28 @@ def required_storage_settings(env):
     return {name: str(env.get(name, "")).strip() for name in names}
 
 
+def app_check_allowed_app_ids(env, *, required=False):
+    """Validate the explicit web app identities without logging their values."""
+    app_ids = frozenset(value.strip() for value in str(
+        env.get("FIREBASE_APP_CHECK_ALLOWED_APP_IDS", "")
+    ).split(",") if value.strip())
+    if (required and not app_ids) or any(
+        not re.fullmatch(r"1:[0-9]+:web:[0-9a-fA-F]+", value) for value in app_ids
+    ):
+        raise ValueError("FIREBASE_APP_CHECK_ALLOWED_APP_IDS must contain approved Firebase web app IDs")
+    return app_ids
+
+
 def validate_runtime(env, *, image_release=None, secret_version=None):
     env = dict(env)
     apply_platform_release_defaults(env)
     settings = {key: str(env.get(key, "")).strip() for key in REQUIRED}
     settings.update(required_storage_settings(env))
     errors = [f"Missing {key}" for key, value in settings.items() if not value]
+    try:
+        app_check_allowed_app_ids(env, required=True)
+    except ValueError as error:
+        errors.append(str(error))
     if secret_version is not None and not re.fullmatch(r"[1-9][0-9]*", str(secret_version)):
         errors.append("Secret Manager version must be a positive numeric version")
     release = str(env.get("APP_RELEASE", ""))

@@ -272,11 +272,30 @@ class ApiContractTests(unittest.TestCase):
         request.headers = {"x-firebase-appcheck": "valid-app-check-token"}
         with (
             patch.object(main.settings, "FIREBASE_APP_CHECK_ENFORCED", True),
+            patch.object(main.settings, "FIREBASE_APP_CHECK_ALLOWED_APP_IDS", frozenset({"web-app"})),
             patch.object(main.firebase_app_check, "verify_token", return_value={"app_id": "web-app"}) as verify,
         ):
             accepted = main.request_security._verify_firebase_app_check_request(request, "req-app-check")
         self.assertIsNone(accepted)
         verify.assert_called_once_with("valid-app-check-token")
+
+    def test_firebase_app_check_rejects_unapproved_identity_and_oversized_header(self):
+        request = SimpleNamespace(method="POST", url=SimpleNamespace(path="/api/process"),
+                                  headers={"x-firebase-appcheck": "verified-token"})
+        with (
+            patch.object(main.settings, "FIREBASE_APP_CHECK_ENFORCED", True),
+            patch.object(main.settings, "FIREBASE_APP_CHECK_ALLOWED_APP_IDS", frozenset({"approved"})),
+            patch.object(main.firebase_app_check, "verify_token") as verify,
+        ):
+            for claims in ({}, {"app_id": "other-app"}, {"app_id": ["approved"]}):
+                verify.return_value = claims
+                response = main.request_security._verify_firebase_app_check_request(request)
+                self.assertEqual(response.status_code, 403)
+            verify.reset_mock()
+            request.headers["x-firebase-appcheck"] = "x" * 8193
+            response = main.request_security._verify_firebase_app_check_request(request)
+            self.assertEqual(response.status_code, 403)
+            verify.assert_not_called()
 
     def test_admin_alert_test_dispatches_sentry(self):
         fake_sentry = SimpleNamespace(

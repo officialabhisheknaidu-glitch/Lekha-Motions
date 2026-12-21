@@ -54,6 +54,8 @@ export function AuthProvider({ children }) {
     }
 
     const bootstrap = async (user, consentOverride) => {
+        const firebase = await loadFirebase()
+        firebase.initializeFirebaseAppCheck()
         const idToken = await user.getIdToken()
         let consent = consentOverride
         if (!consent && typeof window !== 'undefined') {
@@ -107,7 +109,7 @@ export function AuthProvider({ children }) {
             window.sessionStorage.removeItem(PENDING_CONSENT_KEY)
         }
         const serverUser = result.user || null
-        const { auth } = await loadFirebase()
+        const { auth } = firebase
         if (auth.currentUser?.uid === user.uid) setUserData(serverUser)
         return serverUser
     }
@@ -145,6 +147,8 @@ export function AuthProvider({ children }) {
             if (!auth || !googleProvider) {
                 throw new Error('Google sign-up is not configured. Please check the Firebase environment variables.')
             }
+
+            firebase.initializeFirebaseAppCheck()
 
             if (consent?.granted && typeof window !== 'undefined') {
                 window.sessionStorage.setItem(PENDING_CONSENT_KEY, JSON.stringify(consent))
@@ -285,18 +289,24 @@ export function AuthProvider({ children }) {
         // The account endpoint is the entitlement authority. Reading Firestore
         // directly can return a stale/offline cached document immediately after
         // signup or payment, which made valid credits look unavailable.
+        const user = currentUser
         try {
-            return await syncUserRecord(currentUser)
+            return await syncUserRecord(user)
         } catch (serverError) {
-            if (serverError?.signupRejected) throw serverError
+            // A rejected session, deletion fence or App Check denial must never
+            // be bypassed by the direct Firestore fallback.
+            const status = serverError?.status
+            const transient = status === 0 || status >= 500
+                || (serverError instanceof TypeError && /fetch|network/i.test(serverError.message))
+            if (serverError?.signupRejected || !transient) throw serverError
             // Keep the direct read only as an offline fallback for an already
             // initialized account. Do not replace a known server balance with
             // an empty cache result.
-            const { db, doc, getDoc } = await loadFirebase()
-            if (!db) throw serverError
-            const userRef = doc(db, 'users', currentUser.uid)
+            const { auth, db, doc, getDoc } = await loadFirebase()
+            if (!db || auth.currentUser?.uid !== user.uid) throw serverError
+            const userRef = doc(db, 'users', user.uid)
             const userSnap = await getDoc(userRef)
-            if (userSnap.exists()) {
+            if (auth.currentUser?.uid === user.uid && userSnap.exists()) {
                 const cachedUser = userSnap.data()
                 setUserData(cachedUser)
                 return cachedUser

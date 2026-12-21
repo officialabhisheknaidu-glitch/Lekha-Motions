@@ -6,14 +6,18 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    function activeOwner(uid) {
+      return ownsUser(uid) && !exists(/databases/$(database)/documents/account_deletions/$(uid));
+    }
+
     match /users/{uid} {
-      allow read: if ownsUser(uid);
+      allow get: if activeOwner(uid);
       // Account, plan, credits, export history, and profile fields are all
       // written through authenticated server endpoints using the Admin SDK.
       allow create, update, delete: if false;
 
       match /payments/{paymentId} {
-        allow read: if ownsUser(uid);
+        allow read: if activeOwner(uid);
         allow create, update, delete: if false;
       }
     }

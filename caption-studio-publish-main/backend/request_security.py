@@ -68,7 +68,14 @@ def _verify_firebase_app_check_request(request: Request, request_id: str = "") -
             headers={"X-Request-Id": request_id} if request_id else None,
         )
     try:
-        firebase_app_check.verify_token(token)
+        if len(token) > 8192:
+            raise ValueError("Invalid App Check token length")
+        claims = firebase_app_check.verify_token(token)
+        allowed_ids = settings.FIREBASE_APP_CHECK_ALLOWED_APP_IDS
+        if allowed_ids:
+            app_id = claims.get("app_id")
+            if not isinstance(app_id, str) or app_id not in allowed_ids:
+                raise ValueError("Unapproved Firebase app identity")
     except Exception as e:
         observability._json_log(
             "warning",

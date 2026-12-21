@@ -11,10 +11,19 @@ from runtime_preflight import REQUIRED, R2_REQUIRED, required_storage_settings, 
 class RuntimePreflightTests(unittest.TestCase):
     def setUp(self):
         self.env = dict.fromkeys(REQUIRED, "private-fixture-value")
+        self.env["FIREBASE_APP_CHECK_ALLOWED_APP_IDS"] = "1:123:web:abc"
         self.env.update(FIREBASE_STORAGE_BUCKET="legacy-fixture", APP_RELEASE="a" * 40, APP_BUILD_TIME="2026-09-27T10:00:00Z", ALLOWED_ORIGINS="https://app.example.invalid", GCS_MEDIA_BUCKET="private", GCS_SIGNING_SERVICE_ACCOUNT="signer@test.iam.gserviceaccount.com")
 
     def test_valid_release(self):
         validate_runtime(self.env, image_release="a" * 40, secret_version="28")
+
+    def test_missing_or_invalid_app_check_identity_fails(self):
+        for value in ("", "wrong-id", "1:123:android:abc", "1:123:web:abc,wrong-id"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "FIREBASE_APP_CHECK_ALLOWED_APP_IDS"):
+                validate_runtime({**self.env, "FIREBASE_APP_CHECK_ALLOWED_APP_IDS": value})
+
+    def test_multiple_approved_web_app_ids_are_valid(self):
+        validate_runtime({**self.env, "FIREBASE_APP_CHECK_ALLOWED_APP_IDS": "1:123:web:abc, 1:123:web:def"})
 
     def test_missing_signer_fails_without_printing_values(self):
         del self.env["GCS_SIGNING_SERVICE_ACCOUNT"]
@@ -38,6 +47,7 @@ class RuntimePreflightTests(unittest.TestCase):
 class R2RuntimePreflightTests(unittest.TestCase):
     def setUp(self):
         self.env = dict.fromkeys(REQUIRED, "private-fixture-value")
+        self.env["FIREBASE_APP_CHECK_ALLOWED_APP_IDS"] = "1:123:web:abc"
         self.env.update(dict.fromkeys(R2_REQUIRED, "private-r2-fixture"))
         self.env.update(APP_RELEASE="a" * 40, APP_BUILD_TIME="2026-10-03T12:00:00Z",
                         ALLOWED_ORIGINS="https://app.example.invalid",

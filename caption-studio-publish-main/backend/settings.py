@@ -17,12 +17,12 @@ try:
     from .media_storage import is_configured as s3_storage_configured
     from .release_metadata import apply_platform_release_defaults, release_metadata
     from .rendering.capacity import NORMAL_EXPORT_QUEUE_NAME
-    from .runtime_preflight import required_storage_settings
+    from .runtime_preflight import app_check_allowed_app_ids, required_storage_settings
 except ImportError:  # Direct execution from backend/ remains supported.
     from media_storage import is_configured as s3_storage_configured
     from release_metadata import apply_platform_release_defaults, release_metadata
     from rendering.capacity import NORMAL_EXPORT_QUEUE_NAME
-    from runtime_preflight import required_storage_settings
+    from runtime_preflight import app_check_allowed_app_ids, required_storage_settings
 
 backend_dir = os.path.dirname(os.path.abspath(__file__))
 root_dir = os.path.dirname(backend_dir)
@@ -85,6 +85,8 @@ if _IS_PRODUCTION and not FIREBASE_APP_CHECK_ENFORCED:
         "FIREBASE_APP_CHECK_ENFORCED must be enabled in production. "
         "Register the web app in Firebase App Check before deploying."
     )
+
+FIREBASE_APP_CHECK_ALLOWED_APP_IDS = app_check_allowed_app_ids(os.environ, required=_IS_PRODUCTION)
 
 _APP_CHECK_EXEMPT_PATHS = frozenset({
     "/health",
