@@ -980,6 +980,34 @@ class ApiContractTests(unittest.TestCase):
             )
             self.assertEqual(res_completed.status_code, 409)
 
+    @patch("main.firebase_admin_setup.verify_token", return_value={"uid": "deferred-user"})
+    def test_pre_admission_refusal_can_retry_without_failure_penalty(self, _verify):
+        import export_api
+        import fakeredis
+        body = {"file_id": "123e4567-e89b-12d3-a456-426614174000",
+                "captions": [{"id": "1", "text": "Hello", "start_time": 0, "end_time": 1}],
+                "id_token": "test", "style": {}, "quality": "1080p", "fps": 30}
+        busy = export_api.AdmissionBusy(429, "Full", headers={"Retry-After": "10"})
+        with (
+            patch.object(main.app_state, "_export_queue", object()),
+            patch.object(main.app_state, "_redis_client", fakeredis.FakeRedis(decode_responses=True)),
+            patch.object(main.export_jobs, "_persist_export_job", return_value=True),
+            patch.object(export_api, "_enqueue_export_job", side_effect=[busy, None]) as submit,
+            patch.object(export_api.request_guards, "_record_export_failure") as penalty,
+            patch.object(main.export_jobs, "_write_dead_letter") as dead,
+        ):
+            refusal = self.client.post("/api/export", json=body)
+            self.assertEqual(refusal.status_code, 429)
+            self.assertEqual(refusal.json()["code"], "EXPORT_CAPACITY")
+            self.assertEqual(refusal.json()["retry_after_seconds"], 10)
+            accepted = self.client.post("/api/export", json=body)
+            replay = self.client.post("/api/export", json=body)
+            self.assertEqual(accepted.status_code, 200)
+            self.assertEqual(accepted.json()["export_job_id"], replay.json()["export_job_id"])
+            self.assertEqual(submit.call_count, 2)
+            penalty.assert_not_called()
+            dead.assert_not_called()
+
     @patch("main.firebase_admin_setup.verify_token", return_value={"uid": "queue-user"})
     def test_queued_export_retains_user_slot_and_sanitizes_snapshot(self, _verify_token):
         captured = {}

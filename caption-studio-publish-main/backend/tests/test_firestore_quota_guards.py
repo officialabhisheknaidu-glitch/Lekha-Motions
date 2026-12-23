@@ -295,7 +295,7 @@ class JanitorFailureTests(unittest.TestCase):
 
 
 class QueueAgeTests(unittest.TestCase):
-    def test_alerts_only_when_a_job_waits_ten_minutes(self):
+    def test_alerts_only_for_slow_queues(self):
         queues = [SimpleNamespace(name="caption_export_jobs"), SimpleNamespace(name="caption_transcription_jobs")]
         ages = {"caption_export_jobs": (3, 700), "caption_transcription_jobs": (1, 30)}
         alerts = []

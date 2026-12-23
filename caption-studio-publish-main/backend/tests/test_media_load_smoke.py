@@ -63,6 +63,39 @@ class InterruptedSession(FakeSession):
 
 
 class MediaLoadSmokeTests(unittest.TestCase):
+    def test_stage_verification_and_percentile(self):
+        from media_load_smoke import verify_staging, percentile
+        self.assertEqual(percentile(list(range(1, 11)), 0.95), 10)
+        with patch("media_load_smoke.requests.get") as get:
+            get.return_value = FakeResponse(200, {"environment": "production"})
+            with self.assertRaises(SystemExit):
+                verify_staging("https://api.test")
+            get.return_value = FakeResponse(200, {"environment": "staging", "release": "abc"})
+            self.assertEqual(verify_staging("https://api.test"), "abc")
+            self.assertFalse(get.call_args.kwargs["allow_redirects"])
+
+    def test_recovery_reuses_exact_export_and_reports_cleanup_failure(self):
+        args = SimpleNamespace(base_url="https://api.test", videos=[FakeVideo()],
+            upload_mode="direct", upload_timeout=30, process_timeout=30, language="english",
+            export_barrier=None, export_wait_timeout=30, export_submit_timeout=30,
+            quality="4k", fps=60, cleanup=True, poll_interval=0, download_timeout=30)
+        session = Mock()
+        session.post.side_effect = [FakeResponse(200, {"captions": [{"text": "Hello"}]}),
+                                    FakeResponse(200, {"download_url": "https://r2.test/media"}),
+                                    FakeResponse(503)]
+        mp4 = requests.Response()
+        mp4.status_code = 200
+        mp4.raw = io.BytesIO(b"0000ftyp" + bytes(4096))
+        session.get.side_effect = [requests.Timeout(), mp4]
+        with (patch("media_load_smoke.requests.Session", return_value=session),
+              patch("media_load_smoke.upload_direct", return_value={"file_id": "id"}),
+              patch("media_load_smoke.time.sleep")):
+            result = run_journey(1, {"id_token": "test", "bootstrap": False}, args)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["diagnostics"], {"cleanup": "failed", "download_attempts": 2})
+        self.assertEqual(session.post.call_count, 3)
+        self.assertEqual(session.get.call_args_list[0], session.get.call_args_list[1])
+
     def test_failed_journey_preserves_admission_retry_count(self):
         args = SimpleNamespace(base_url='https://api.test', videos=[FakeVideo()],
             upload_mode='direct', upload_timeout=30, process_timeout=30, language='english',
@@ -91,7 +124,7 @@ class MediaLoadSmokeTests(unittest.TestCase):
             {'Authorization': 'Bearer identity', 'X-Firebase-AppCheck': 'attestation'},
             {'download_url': 'https://r2.test/signed', 'video_url': '/api/video/id'}, timeout=30)
         self.assertIs(result, response)
-        session.get.assert_called_once_with('https://r2.test/signed', headers={}, timeout=30, allow_redirects=False)
+        session.get.assert_called_once_with('https://r2.test/signed', headers={}, timeout=30, allow_redirects=False, stream=True)
 
     def test_api_download_redirect_strips_both_firebase_headers(self):
         redirect = requests.Response()
