@@ -11,6 +11,7 @@ import argparse
 import concurrent.futures
 import hashlib
 import json
+import math
 import mimetypes
 import pathlib
 import statistics
@@ -42,7 +43,7 @@ def percentile(values: list[float], fraction: float) -> float:
     if not values:
         return 0.0
     ordered = sorted(values)
-    index = max(0, min(len(ordered) - 1, int(len(ordered) * fraction) - 1))
+    index = max(0, min(len(ordered) - 1, math.ceil(len(ordered) * fraction) - 1))
     return ordered[index]
 
 
@@ -204,6 +205,33 @@ def video_sha256(video: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
+def verify_staging(origin):
+    url = urlsplit(origin)
+    if (not url.hostname or url.username or url.password or url.path not in ("", "/")
+            or url.query or url.fragment or url.scheme != "https"):
+        raise SystemExit("Use an isolated HTTPS staging origin")
+    response = requests.get(origin.rstrip("/") + "/api/health", timeout=15, allow_redirects=False)
+    if response.status_code != 200 or response.json().get("environment") != "staging":
+        raise SystemExit("Refusing to run outside verified staging")
+    return response.json().get("release")
+
+
+def read_mp4(response):
+    """Bound client memory even when many large exports download together."""
+    with response:
+        count = 0
+        prefix = b""
+        for chunk in response.iter_content(chunk_size=256 * 1024):
+            count += len(chunk)
+            if len(prefix) < 64:
+                prefix += chunk[:64 - len(prefix)]
+        length = response.headers.get("Content-Length")
+        if (response.status_code != 200 or count < 1024 or b"ftyp" not in prefix
+                or (length and not response.headers.get("Content-Encoding") and int(length) != count)):
+            raise RuntimeError("Invalid or incomplete MP4 transfer")
+        return count
+
+
 def download_export(session, base_url, headers, export, *, timeout):
     """Keep Firebase credentials on the API even when a signed URL redirects."""
     location = export.get('download_url') or export.get('video_url')
@@ -217,11 +245,13 @@ def download_export(session, base_url, headers, export, *, timeout):
         if target.username or target.password or (not same_origin and target.scheme != 'https'):
             raise RuntimeError('export download returned an unsafe URL')
         response = session.get(url, headers=headers if same_origin else {},
-                               timeout=timeout, allow_redirects=False)
+                               timeout=timeout, allow_redirects=False, stream=True)
         if response.status_code not in {301, 302, 303, 307, 308}:
             response.raise_for_status()
             return response
         redirect = response.headers.get('Location')
+        if response.raw is not None:
+            response.close()
         if not redirect:
             raise RuntimeError('export download redirect has no Location')
         url = urljoin(url, redirect)
@@ -249,6 +279,7 @@ def run_journey(index: int, credential: dict, args: argparse.Namespace) -> dict:
     job_id = ""
     stages: dict[str, float] = {}
     admission_retries = 0
+    diagnostics = {"cleanup": "not_started", "download_attempts": 0}
     started = time.monotonic()
 
     try:
@@ -282,12 +313,13 @@ def run_journey(index: int, credential: dict, args: argparse.Namespace) -> dict:
         file_id = upload["file_id"]
 
         stage_started = time.monotonic()
+        process_key = f"media-process-{uuid.uuid4()}"
         for process_attempt in range(4):
             process_response = session.post(
                 urljoin(base_url, "api/process"),
                 json={
                     "file_id": file_id,
-                    "language": args.language,
+                    "language": args.language, "idempotency_key": process_key,
                     "min_words": 2,
                     "max_words": 5,
                     "id_token": id_token,
@@ -301,7 +333,7 @@ def run_journey(index: int, credential: dict, args: argparse.Namespace) -> dict:
             time.sleep(min(max(int(process_response.headers.get("Retry-After", "2")), 1), 10))
         processed = await_transcription(session, base_url, {
             "file_id": file_id, "language": args.language, "min_words": 2, "max_words": 5,
-            "id_token": id_token,
+            "id_token": id_token, "idempotency_key": process_key,
         }, headers, processed, deadline=stage_started + args.process_timeout, interval=args.poll_interval)
         stages["process"] = time.monotonic() - stage_started
         captions = processed.get("captions") or []
@@ -360,9 +392,15 @@ def run_journey(index: int, credential: dict, args: argparse.Namespace) -> dict:
         stages["export"] = time.monotonic() - stage_started
 
         stage_started = time.monotonic()
-        download = download_export(session, base_url, headers, export, timeout=args.download_timeout)
-        if len(download.content) < 1024 or b"ftyp" not in download.content[:64]:
-            raise RuntimeError("downloaded export is empty or is not an MP4")
+        for attempt in (1, 2):
+            diagnostics["download_attempts"] = attempt
+            try:
+                nbytes = read_mp4(download_export(session, base_url, headers, export, timeout=args.download_timeout))
+                break
+            except (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError):
+                if attempt == 2:
+                    raise
+                time.sleep(1)  # Same signed object. Never submit another render.
         stages["download"] = time.monotonic() - stage_started
         return {
             "index": index,
@@ -370,8 +408,9 @@ def run_journey(index: int, credential: dict, args: argparse.Namespace) -> dict:
             "file_id": file_id,
             "job_id": job_id,
             "admission_retries": admission_retries,
-            "bytes": len(download.content),
+            "bytes": nbytes,
             "source_media": source_media,
+            "diagnostics": diagnostics,
             "stages_seconds": stages,
             "total_seconds": time.monotonic() - started,
         }
@@ -383,23 +422,27 @@ def run_journey(index: int, credential: dict, args: argparse.Namespace) -> dict:
             "ok": False,
             "file_id": file_id,
             "job_id": job_id,
-            "error": str(exc),
+            "error": type(exc).__name__,  # Errors may include signed URLs or identity headers.
+            "completed_stages": list(stages),
             "admission_retries": admission_retries,
             "source_media": source_media,
+            "diagnostics": diagnostics,
             "stages_seconds": stages,
             "total_seconds": time.monotonic() - started,
         }
     finally:
         if args.cleanup and file_id:
             try:
-                session.post(
+                cleanup = session.post(
                     urljoin(base_url, "api/delete-file"),
                     json={"file_id": file_id, "id_token": id_token},
                     headers=headers,
                     timeout=30,
                 )
-            except requests.RequestException:
-                pass
+                diagnostics["cleanup"] = "confirmed" if cleanup.status_code == 200 and cleanup.json().get("success") else "failed"
+            except (requests.RequestException, ValueError):
+                diagnostics["cleanup"] = "failed"
+        session.close()
 
 
 def main() -> None:
@@ -421,7 +464,7 @@ def main() -> None:
                         help="Submit all exports together after transcription")
     parser.add_argument("--barrier-timeout", type=int, default=1800)
     parser.add_argument("--language", default="english")
-    parser.add_argument("--quality", default="720p", choices=["720p", "1080p"])
+    parser.add_argument("--quality", default="720p", choices=["720p", "1080p", "4k"])
     parser.add_argument("--fps", type=int, default=30, choices=[24, 30, 60])
     parser.add_argument("--minimum-success-rate", type=float, default=1.0)
     parser.add_argument("--upload-timeout", type=int, default=180)
@@ -431,7 +474,11 @@ def main() -> None:
     parser.add_argument("--download-timeout", type=int, default=180)
     parser.add_argument("--poll-interval", type=float, default=3.0)
     parser.add_argument("--cleanup", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--max-queue-p95", type=float, help="Fail if queue latency evidence is missing or exceeds this many seconds")
+    parser.add_argument("--minimum-first-pass", type=float, default=0.99)
     args = parser.parse_args()
+    if not (0 < args.minimum_first_pass <= 1 and 0 < args.minimum_success_rate <= 1):
+        parser.error("Rates must be in (0, 1]")
 
     if not [origin for origin in args.base_url.split(",") if origin.strip()]:
         raise SystemExit("At least one isolated staging API origin is required")
@@ -457,11 +504,17 @@ def main() -> None:
     if args.require_unique_media:
         if len(args.videos) < jobs:
             raise SystemExit("Unique-media runs require at least one --video input per journey")
-        args.video_fingerprints = {video: video_sha256(video) for video in args.videos}
+        args.video_fingerprints = {video: video_sha256(video) for video in args.videos[:jobs]}
         if len(set(args.video_fingerprints.values())) < jobs:
             raise SystemExit("Unique-media runs require bytewise distinct --video inputs")
     args.export_barrier = threading.Barrier(jobs, timeout=args.barrier_timeout) if args.synchronize_exports else None
     selected = users[:jobs]
+    tokens = {str(user.get("id_token") or "").strip() for user in selected}
+    if "" in tokens or len(tokens) != jobs:
+        raise SystemExit("Provide distinct disposable staging tokens")
+    releases = {verify_staging(url.strip()) for url in args.base_url.split(",") if url.strip()}
+    if len(releases) != 1 or not next(iter(releases)):
+        raise SystemExit("Staging origins must report a single release")
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(worker_count, jobs)) as executor:
         results = list(executor.map(lambda pair: run_journey(pair[0], pair[1], args), enumerate(selected, start=1)))
@@ -470,6 +523,11 @@ def main() -> None:
     success_rate = len(successes) / len(results)
     summary = {
         "jobs": len(results),
+        "release": next(iter(releases)),
+        "quality": args.quality,
+        "fps": args.fps,
+        "first_pass_rate": sum(r["diagnostics"]["download_attempts"] == 1 for r in successes) / jobs,
+        "cleanup_failures": sum(r["diagnostics"]["cleanup"] == "failed" for r in results),
         "successes": len(successes),
         "success_rate": success_rate,
         "total_seconds": {
@@ -498,7 +556,10 @@ def main() -> None:
             encoding="utf-8",
         )
     print(json.dumps(summary, indent=2))
-    if success_rate < args.minimum_success_rate:
+    queue = summary["stages_seconds"].get("queue_wait")
+    if (success_rate < args.minimum_success_rate or summary["first_pass_rate"] < args.minimum_first_pass
+            or summary["cleanup_failures"] or (args.max_queue_p95 is not None
+            and (not queue or queue["p95"] > args.max_queue_p95))):
         raise SystemExit(1)
 
 
