@@ -26,7 +26,7 @@ import { toast } from '@/components/ui/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { apiRequest, getApiErrorMessage } from '@/lib/apiClient';
 import { isSourceExpiredError } from '@/lib/apiErrorPolicy';
-import { alternateExportDownloadUrl, boundedExportRequest, EXPORT_MONITOR_WINDOW_MS, isMissingExport, monitorExportStatus, startExportDownload } from './exportDelivery.js'
+import { submitWhenAvailable, alternateExportDownloadUrl, boundedExportRequest, EXPORT_MONITOR_WINDOW_MS, isMissingExport, monitorExportStatus, startExportDownload } from './exportDelivery.js'
 import { waitForVisiblePage } from '@/lib/pageVisibility'
 import { getClientContext, trackAnalytics } from '@/lib/analytics';
 import { isFeatureEnabled } from '@/lib/featureFlags';
@@ -272,8 +272,8 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
   useEffect(() => () => {
     // Closing the sheet intentionally keeps an export alive, but leaving the
     // dashboard must not trigger a surprise download or update unmounted state.
-    exportAbortRef.current?.abort();
-  }, []);
+    exportAbortRef.current?.abort()
+  }, [currentUser?.uid, fileId])
 
   const throwIfAborted = (signal) => {
     if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
@@ -977,15 +977,21 @@ export default function ExportPanel({ open, onClose, captions, captionStyle, wav
 
       setStatusMessage('Rendering captions onto video...');
 
-      const result = await exportQueue.add(() => apiRequest('/api/export', {
-        method: 'POST',
+      const body = JSON.stringify(exportData)
+      const result = await exportQueue.add(() => submitWhenAvailable({
         signal: exportController.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(isFeatureEnabled('canaryExportFlow') ? { 'x-api-version': '2026-04-21' } : {}),
-        },
-        body: JSON.stringify(exportData)
-      }));
+        sleep: abortableSleep,
+        onWait: seconds => setStatusMessage(`Export queue is busy. Retrying in ${seconds} seconds.`),
+        request: () => apiRequest('/api/export', {
+          method: 'POST',
+          signal: exportController.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(isFeatureEnabled('canaryExportFlow') ? { 'x-api-version': '2026-04-21' } : {}),
+          },
+          body,
+        }),
+      }))
 
       if (!result.success) {
         const planKind = getPlanLimitErrorKind(result.detail || result.error || '');

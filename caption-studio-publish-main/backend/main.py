@@ -54,7 +54,7 @@ try:
     from .idle_connections import RailwayIdleConnectionsMiddleware, disconnect_idle_redis_clients
     from . import system_api
     from . import billing
-    from . import observability
+    from . import observability, traffic_control
     from . import request_security
     from . import operator_controls
     from . import request_guards
@@ -99,7 +99,7 @@ except ImportError:  # Direct execution from backend/ remains supported.
     from idle_connections import RailwayIdleConnectionsMiddleware, disconnect_idle_redis_clients
     import system_api
     import billing
-    import observability
+    import observability, traffic_control
     import request_security
     import operator_controls
     import request_guards
@@ -187,6 +187,10 @@ app.add_middleware(
 
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
+# Our structured middleware logs route templates, unlike raw access logs
+# which include the query string on signed media requests.
+if os.environ.get("APP_ENV") == "production":
+    logging.getLogger("uvicorn.access").disabled = True
 
 
 @app.middleware("http")
@@ -283,6 +287,9 @@ async def request_logging_middleware(request: Request, call_next):
     if upload_slot_uid and not await asyncio.to_thread(request_guards._acquire_process_slot, upload_slot_uid, f"upload:{rid}"):
         return request_security._apply_security_headers(JSONResponse(status_code=429, content={"detail": "Another upload or transcription is active for this account."}, headers={"X-Request-Id": rid}))
     start = time.time()
+    measured = settings._IS_PRODUCTION and traffic_control.track_request(request.url.path)
+    if measured:
+        traffic_control.begin()
     try:
         response = await call_next(request)
     except Exception as e:
@@ -310,6 +317,8 @@ async def request_logging_middleware(request: Request, call_next):
             "message": "Something went wrong. Please contact support with this request ID.", "request_id": rid},
         }, headers={"X-Request-Id": rid, "Cache-Control": "no-store"}))
     finally:
+        if measured:
+            traffic_control.finish(app_state, observability)
         if upload_slot_uid:
             await asyncio.to_thread(request_guards._release_process_slot, upload_slot_uid, f"upload:{rid}")
         if not settings.RUN_API_BACKGROUND_TASKS:

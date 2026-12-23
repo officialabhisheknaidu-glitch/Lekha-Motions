@@ -15,6 +15,7 @@ from typing import Any, Dict, Optional
 
 import anyio
 
+from fastapi.responses import JSONResponse
 from fastapi import APIRouter, HTTPException, Request, Response
 
 try:
@@ -28,7 +29,7 @@ try:
     from . import export_jobs
     from . import api_models
     from .job_state import InvalidJobTransition
-    from .queue_admission import PENDING_WORK_LEDGER_KEY, enqueue_bounded_across_queues, release_pending_work
+    from .queue_admission import AdmissionBusy, PENDING_WORK_LEDGER_KEY, enqueue_bounded_across_queues, release_pending_work
     from .rendering.capacity import estimate_render_capacity
     from .gcp_queue_metrics import job_queue_prediction
     from . import worker_launcher
@@ -45,7 +46,7 @@ except ImportError:  # Direct execution from backend/ remains supported.
     import export_jobs
     import api_models
     from job_state import InvalidJobTransition
-    from queue_admission import PENDING_WORK_LEDGER_KEY, enqueue_bounded_across_queues, release_pending_work
+    from queue_admission import AdmissionBusy, PENDING_WORK_LEDGER_KEY, enqueue_bounded_across_queues, release_pending_work
     from rendering.capacity import estimate_render_capacity
     from gcp_queue_metrics import job_queue_prediction
     import worker_launcher
@@ -299,6 +300,20 @@ async def _export_video_impl(req, request, response):
             })
         return payload
 
+    except AdmissionBusy as busy:
+        # A full shared queue is not an account failure or a failed render.
+        # Clear the tentative receipt before allowing a retry of this key.
+        try:
+            await to_thread(export_jobs._set_export_job, export_job_id, "cancelled",
+                            cancelled_at=time.time(), failure_code="capacity")
+        finally:
+            if idem_key:
+                await to_thread(request_guards._idem_delete, idem_key)
+        observability._track_event("export_capacity_deferred", {"status": busy.status_code})
+        return JSONResponse(status_code=busy.status_code, headers=busy.headers, content={
+            "detail": busy.detail, "code": "EXPORT_CAPACITY",
+            "retry_after_seconds": int(busy.headers["Retry-After"]),
+        })
     except HTTPException as http_ex:
         await to_thread(
             _record_failed_submission, export_job_id, uid, req.file_id, idem_key,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { alternateExportDownloadUrl, boundedExportRequest, EXPORT_MONITOR_WINDOW_MS, monitorExportStatus, startExportDownload } from '../src/components/dashboard/exportDelivery.js'
+import { submitWhenAvailable, alternateExportDownloadUrl, boundedExportRequest, EXPORT_MONITOR_WINDOW_MS, monitorExportStatus, startExportDownload } from '../src/components/dashboard/exportDelivery.js'
 
 let elapsed = 0
 const states = []
@@ -89,3 +89,27 @@ assert.equal(alternate.searchParams.get('delivery'), 'alternate')
 assert.throws(() => alternateExportDownloadUrl('/api/export', doc.baseURI), /unavailable/)
 assert.throws(() => alternateExportDownloadUrl('javascript:alert(1)', doc.baseURI), /unavailable/)
 console.log('Export delivery passed: long render, background deadline, hung transport, cancellation and direct browser download.')
+
+{
+  const controller = new AbortController()
+  const waits = []
+  const busy = { status: 429, data: { code: 'EXPORT_CAPACITY', retry_after_seconds: 5 } }
+  const options = { signal: controller.signal, onWait: n => waits.push(n),
+    sleep: async ms => assert.ok(ms >= 5000 && ms < 6000) }
+  let calls = 0
+  assert.equal(await submitWhenAvailable({ ...options, request: async () => {
+    if (++calls < 3) throw busy
+    return 'accepted'
+  } }), 'accepted')
+  assert.deepEqual(waits, [5, 5])
+  for (const error of [{ status: 429 }, { status: 503 }, new Error('lost connection')]) {
+    await assert.rejects(submitWhenAvailable({ ...options, request: async () => { throw error } }),
+      actual => actual === error)
+  }
+  assert.equal(waits.length, 2)
+  await assert.rejects(submitWhenAvailable({ ...options, request: async () => { throw busy } }),
+    actual => actual === busy)
+  assert.equal(waits.length, 6)
+  await assert.rejects(submitWhenAvailable({ ...options, request: async () => { throw busy },
+    sleep: async () => controller.abort() }), { name: 'AbortError' })
+}

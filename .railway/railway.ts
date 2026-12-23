@@ -9,7 +9,7 @@
 // variable the owner creates in the Railway environment first.
 import { defineRailway, github, group, project, redis, service } from "railway/iac"
 
-const REPO = "abhishek144-creator/lekha-captions"
+const REPO = "officialabhisheknaidu-glitch/Lekha-Motions"
 const APP_DIR = "caption-studio-publish-main"
 // Closest Railway region to Indian users.
 const REGION = "asia-southeast1-eqsg3a"
@@ -36,6 +36,8 @@ const TRANSCRIPTION_AUTOSCALING_ACCEPTED = true
 // Sleep when idle. A larger/warm launch profile requires a reviewed spending
 // allowance and measured capacity; the workspace hard cap stops the whole app.
 const KEEP_ONE_WORKER_AWAKE = false
+// Enable only after staging verifies API replacement, in-flight transfers and spend.
+const API_AUTOSCALING_ACCEPTED = false
 
 // Secrets and per-owner settings, created as shared variables in Railway.
 const SHARED = [
@@ -96,10 +98,7 @@ export default defineRailway((ctx) => {
       [TRANSCRIPTION_WORKER]: wakeUrl(TRANSCRIPTION_WORKER),
     }),
     WORKER_LAUNCH_MAX_PARALLEL: "3",
-    // Platform-wide paid AI calls per UTC day (transcribe, translate, detect).
-    // At OpenAI Whisper's $0.006/minute a 3-minute upload costs about $0.018, so
-    // 2000 Whisper calls is at most about $36/day. Check the Sarvam rate as well
-    // and adjust once real daily spend is known.
+    // Application operations, not a dollar limit. One operation can call multiple providers.
     AI_SYSTEM_DAILY_LIMIT: "2000",
     // Workers scale on enqueue and back to one replica when idle (lekha-cron).
     // A resize Railway rejects (plan limits) keeps the current capacity.
@@ -128,6 +127,7 @@ export default defineRailway((ctx) => {
         "--workers ${WEB_CONCURRENCY:-2} --limit-concurrency ${UVICORN_LIMIT_CONCURRENCY:-64} " +
         "--timeout-keep-alive ${UVICORN_KEEP_ALIVE_SECONDS:-10}'",
       sleepApplication: true,
+      drainingSeconds: 300,
       restartPolicyType: "ON_FAILURE",
       restartPolicyMaxRetries: 3,
       // Two API processes (~250 MB each) plus room for an inline clamscan.
@@ -140,6 +140,9 @@ export default defineRailway((ctx) => {
       // Periodic work runs in lekha-cron so an idle API can sleep.
       RUN_API_BACKGROUND_TASKS: "0",
       WEB_CONCURRENCY: "2",
+      API_AUTOSCALE_ENABLED: API_AUTOSCALING_ACCEPTED ? "1" : "0",
+      API_AUTOSCALE_SERVICE_ID: "${{lekha-api.RAILWAY_SERVICE_ID}}",
+      API_AUTOSCALE_MAX_REPLICAS: "2",
       RAILWAY_RENDER_SCALING_TOKEN: ctx.shared.RAILWAY_RENDER_SCALING_TOKEN,
     },
   })
@@ -218,6 +221,9 @@ export default defineRailway((ctx) => {
       ...backendEnv,
       LEKHA_SERVICE_TARGET: "api",
       RUN_API_BACKGROUND_TASKS: "0",
+      API_AUTOSCALE_ENABLED: API_AUTOSCALING_ACCEPTED ? "1" : "0",
+      API_AUTOSCALE_SERVICE_ID: "${{lekha-api.RAILWAY_SERVICE_ID}}",
+      API_AUTOSCALE_MAX_REPLICAS: "2",
       RAILWAY_RENDER_SCALING_TOKEN: ctx.shared.RAILWAY_RENDER_SCALING_TOKEN,
     },
   })
