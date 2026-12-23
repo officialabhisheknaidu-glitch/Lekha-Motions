@@ -31,7 +31,10 @@ def _apply_security_headers(response: Response) -> Response:
     response.headers["Content-Security-Policy"] = settings.SECURITY_CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # API responses can include customer edits, payment data and short-lived
+    # signed media links. Only explicitly cacheable public routes may opt out.
+    response.headers.setdefault("Cache-Control", "no-store")
+    response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=()"
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     if settings._IS_PRODUCTION:

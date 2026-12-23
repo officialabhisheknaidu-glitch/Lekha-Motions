@@ -46,6 +46,10 @@ def enqueue_bounded(queue, max_pending, **job):
     raise HTTPException(503, "Export service is busy. Please retry shortly.", headers={"Retry-After": "2"})
 
 
+class AdmissionBusy(HTTPException):
+    """Known pre-commit refusal. Retrying this request cannot duplicate a render."""
+
+
 def enqueue_bounded_across_queues(
     queue,
     queues,
@@ -78,10 +82,10 @@ def enqueue_bounded_across_queues(
                 for key in keys:
                     queued_job_ids.extend(_text(item) for item in pipeline.lrange(key, 0, -1))
                 if len(queued_job_ids) >= max_pending:
-                    raise HTTPException(
+                    raise AdmissionBusy(
                         status_code=429,
-                        detail="Export capacity is temporarily full. Retry after 5 mins.",
-                        headers={"Retry-After": "300"},
+                        detail="Export capacity is temporarily full. Please retry shortly.",
+                        headers={"Retry-After": "15"},
                     )
                 ledger = {
                     _text(key): _bounded_work_seconds(value, fallback=fallback_work_seconds)
@@ -95,8 +99,8 @@ def enqueue_bounded_across_queues(
                     max_pending_work_seconds is not None
                     and pending_work + requested_work > int(max_pending_work_seconds)
                 ):
-                    retry_after = min(300, max(30, math.ceil(requested_work)))
-                    raise HTTPException(
+                    retry_after = min(15, max(5, math.ceil(requested_work / 20)))
+                    raise AdmissionBusy(
                         status_code=429,
                         detail="Predicted export wait is temporarily full. Please retry shortly.",
                         headers={"Retry-After": str(retry_after)},
@@ -112,4 +116,4 @@ def enqueue_bounded_across_queues(
                 return delivery
             except WatchError:
                 continue
-    raise HTTPException(503, "Export service is busy. Please retry shortly.", headers={"Retry-After": "2"})
+    raise AdmissionBusy(503, "Export service is busy. Please retry shortly.", headers={"Retry-After": "2"})

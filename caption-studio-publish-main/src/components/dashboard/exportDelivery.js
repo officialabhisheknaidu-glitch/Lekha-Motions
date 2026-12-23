@@ -40,6 +40,24 @@ export async function boundedExportRequest(operation, { signal, timeoutMs = 1500
   }
 }
 
+// Only retry explicit pre-admission refusals. A network timeout may mean
+// the job already exists. Do not retry a user quota or an ambiguous response.
+export async function submitWhenAvailable({ request, signal, sleep, onWait }) {
+  for (let attempt = 0; ; attempt++) {
+    if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError')
+    try {
+      return await request()
+    } catch (error) {
+      const delay = Number(error?.data?.retry_after_seconds)
+      if (attempt >= 4 || ![429, 503].includes(error?.status)
+        || error?.data?.code !== 'EXPORT_CAPACITY'
+        || !Number.isInteger(delay) || delay < 1 || delay > 15) throw error
+      onWait(delay)
+      await sleep(delay * 1000 + Math.floor(Math.random() * 1000), signal)
+    }
+  }
+}
+
 export function isMissingExport(error) {
   // A hosting outage may return its own 404 for every route.
   return error?.status === 404 && error?.data?.detail === 'Export job not found'

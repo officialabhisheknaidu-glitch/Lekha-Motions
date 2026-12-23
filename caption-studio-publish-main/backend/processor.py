@@ -64,6 +64,21 @@ CODEMIX_LANGUAGES = {"hinglish", "tanglish", "tenglish", "kanglish", "manglish"}
 _SILENCE_RE = re.compile(r"silence_(start|end): (-?\d+(?:\.\d+)?)")
 
 
+def _meter_speech(provider, stream, *, sample=False):
+    # Only locally generated audio is passed here. Restore the stream position
+    # before handing the exact same bytes to the provider.
+    seconds = 30.0 if sample else None
+    if not sample:
+        try:
+            with wave.open(stream, "rb") as audio:
+                seconds = audio.getnframes() / audio.getframerate()
+        except (OSError, ValueError, EOFError, wave.Error, ZeroDivisionError):
+            pass
+        finally:
+            stream.seek(0)
+    transcription_provider_health.reserve_speech(provider, seconds)
+
+
 def _plan_audio_segments(duration, pause_points, max_len=SARVAM_MAX_SEGMENT_SECONDS,
                          min_len=SARVAM_MIN_SEGMENT_SECONDS, fallback_points=(), pause_sizes=None):
     """Split [0, duration] into pieces of at most `max_len` seconds.
@@ -473,6 +488,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
 
         def transcribe(path):
             with open(path, "rb") as f:
+                _meter_speech("sarvam", f)
                 response = sarvam_client.speech_to_text.transcribe(
                     file=f,
                     model="saaras:v3",
@@ -500,7 +516,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
                 )
                 pauses = _pause_midpoints(detection.stderr)
             except Exception as pause_error:
-                print(f"[Warning] Pause detection failed; cutting Sarvam pieces at fixed lengths: {pause_error}")
+                print(f"[Warning] Pause detection failed; cutting Sarvam pieces at fixed lengths: {type(pause_error).__name__}")
 
         segments = _plan_audio_segments(
             duration, pauses, fallback_points=word_boundaries, pause_sizes=gap_sizes or None,
@@ -569,7 +585,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
         try:
             matched = self._drop_quiet_unheard_edges(matched, audio_p)
         except Exception as trim_error:
-            print(f"[Warning] Could not check the loudness of unheard opening words: {trim_error}")
+            print(f"[Warning] Could not check the loudness of unheard opening words: {type(trim_error).__name__}")
         # A token whisper never heard got a guessed slot; say so.
         return [{"word": w["word"], "start": w["start"], "end": w["end"],
                  "timing_source": "whisper_aligned" if w["heard"] else "sarvam_phrase_estimate"}
@@ -632,6 +648,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
             if language_code:
                 kwargs["language"] = language_code
             with open(audio_p, "rb") as f:
+                _meter_speech("openai", f)
                 result = self.client.audio.transcriptions.create(
                     file=f, timeout=TRANSCRIPTION_PROVIDER_TIMEOUT_SECONDS, **kwargs
                 )
@@ -646,7 +663,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
             return timings
         except Exception as timing_error:
             transcription_provider_health.record_failure("openai")
-            print(f"[Warning] Whisper word timings unavailable; using Sarvam phrase timing: {timing_error}")
+            print(f"[Warning] Whisper word timings unavailable; using Sarvam phrase timing: {type(timing_error).__name__}")
             return []
 
     def _detect_spoken_language(self, audio_p):
@@ -666,6 +683,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
             run_media_command(["ffmpeg", "-y", "-i", audio_p, "-t", "30", sample_p],
                               check=True, capture_output=True, timeout=AUDIO_EXTRACTION_TIMEOUT_SECONDS)
             with open(sample_p, "rb") as f:
+                _meter_speech("openai", f, sample=True)
                 result = self.client.audio.transcriptions.create(
                     model="whisper-1",
                     file=f,
@@ -676,7 +694,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
             return str(getattr(result, "language", "") or "").strip().lower()
         except Exception as detect_error:
             transcription_provider_health.record_failure("openai")
-            print(f"[Warning] Spoken-language detection failed: {detect_error}")
+            print(f"[Warning] Spoken-language detection failed: {type(detect_error).__name__}")
             return ""
         finally:
             try:
@@ -693,7 +711,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
                 try:
                     self.client = OpenAI(timeout=TRANSCRIPTION_PROVIDER_TIMEOUT_SECONDS, max_retries=0)
                 except Exception as e:
-                    print(f"[Warning] OpenAI Init Warning: {e}. Transcription requests will fail unless an explicit test mock is enabled.")
+                    print(f"[Warning] OpenAI Init Warning: {type(e).__name__}. Transcription requests will fail unless an explicit test mock is enabled.")
             
             # Clean up logic & variable initialization
             words = []
@@ -849,7 +867,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
                             transcription_provider_health.record_failure("sarvam")
                             api_error_msg = "Sarvam returned no timestamped words"
                     except Exception as parse_e:
-                        print(f"Failed to parse Sarvam response: {parse_e}")
+                        print(f"Failed to parse Sarvam response: {type(parse_e).__name__}")
                         transcription_provider_health.record_failure("sarvam")
                         words = []
                         api_error_msg = "Sarvam response could not be parsed"
@@ -868,6 +886,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
                     if whisper_lang:
                         whisper_kwargs["language"] = whisper_lang
                     with open(provider_audio_p, "rb") as f:
+                        _meter_speech("openai", f)
                         transcript = self.client.audio.transcriptions.create(
                             file=f,
                             timeout=TRANSCRIPTION_PROVIDER_TIMEOUT_SECONDS,
@@ -900,7 +919,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
                 api_error_msg = str(api_error)
                 if active_provider:
                     transcription_provider_health.record_failure(active_provider)
-                print(f"[Warning] Transcription provider error: {api_error}")
+                print(f"[Warning] Transcription provider error: {type(api_error).__name__}")
 
             sarvam_failed = bool(is_indian_lang and api_error_msg)
             audio_ready = bool(audio_p and os.path.exists(audio_p) and os.path.getsize(audio_p) > 0)
@@ -918,6 +937,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
                     if sarvam_failed:
                         print("[Transcribe] Sarvam failed; using configured OpenAI failover.")
                     with open(provider_audio_p, "rb") as f:
+                        _meter_speech("openai", f)
                         transcript = self.client.audio.transcriptions.create(
                             model="whisper-1",
                             file=f,
@@ -1086,7 +1106,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
         except Exception as e:
             import traceback
             traceback.print_exc()
-            print(f"Error: {e}")
+            print(f"Error: {type(e).__name__}")
             return {"success": False, "error": "Caption generation failed"}
 
     async def burn_only(self, input_p, output_p, captions, style, word_layouts=None):
@@ -1247,7 +1267,7 @@ class VideoProcessor(FontAssetsMixin, MediaProbeMixin, CaptionTextMixin, AssSubt
         except Exception as e:
             import traceback
             traceback.print_exc()
-            print(f"Video render failed: {e}")
+            print(f"Video render failed: {type(e).__name__}")
             return {"success": False, "error": "Video render failed"}
         finally:
             if 'ass_path' in locals() and os.path.exists(ass_path):

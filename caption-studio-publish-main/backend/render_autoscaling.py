@@ -206,7 +206,8 @@ def _graphql(query, variables):
 
 
 class RailwayScaledService:
-    def __init__(self, target=RENDER):
+    def __init__(self, target=RENDER, *, required_grace=SHUTDOWN_GRACE_SECONDS):
+        self.required_grace = required_grace
         self.target = target
         self.environment = os.environ.get("RAILWAY_ENVIRONMENT_ID", "")
         self.service = os.environ.get(target.service_id_env, "")
@@ -239,7 +240,7 @@ class RailwayScaledService:
         deployment = instance.get("latestDeployment") or {}
         metadata = deployment.get("meta") or {}
         effective_deploy = (metadata.get("serviceManifest") or {}).get("deploy") or {}
-        if int(effective_deploy.get("drainingSeconds") or 0) < SHUTDOWN_GRACE_SECONDS:
+        if int(effective_deploy.get("drainingSeconds") or 0) < self.required_grace:
             raise RuntimeError("Worker deployment shutdown grace is not ready")
         return count, deployment.get("status")
 

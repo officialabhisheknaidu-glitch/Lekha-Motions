@@ -127,8 +127,10 @@ def _reserve_system_ai_quota(db, operation: str) -> None:
             "expire_at": observability._retention_deadline(30),
         }, merge=True)
 
+        return total + 1
+
     try:
-        reserve_system(db.transaction())
+        reserved = reserve_system(db.transaction())
     except HTTPException:
         observability._json_log("error", "ai_system_daily_limit_reached", operation=operation, limit=settings.AI_SYSTEM_DAILY_LIMIT)
         observability._track_event("ai_system_daily_limit_reached", {"operation": operation})
@@ -137,6 +139,20 @@ def _reserve_system_ai_quota(db, operation: str) -> None:
         observability._json_log("warning", "ai_system_quota_reserve_failed", operation=operation, error=str(e))
         if settings._IS_PRODUCTION:
             raise HTTPException(status_code=503, detail="AI quota service is temporarily unavailable") from e
+        return
+    # Never send external notifications within a retried Firestore transaction.
+    for threshold in (95, 85, 70, 50):
+        if (reserved - 1) * 100 < threshold * settings.AI_SYSTEM_DAILY_LIMIT <= reserved * 100:
+            try:
+                observability._send_alert_once(
+                    f"ai_operations_{today}_{threshold}",
+                    f"Lekha used {threshold}% of today's shared AI operations. "
+                    "Check provider quotas and balances. This is not a spending limit.",
+                    ttl_seconds=86400,
+                )
+            except Exception as error:
+                observability._json_log("warning", "quota_notice_failed", error_type=type(error).__name__)
+            break
 
 
 def _reserve_ai_quota(uid: str, operation: str) -> None:

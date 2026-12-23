@@ -20,6 +20,20 @@ class SecurityHeaderTests(unittest.TestCase):
             "max-age=31536000; includeSubDomains",
         )
 
+    def test_private_responses_do_not_persist_or_refer_signed_urls(self):
+        response = main.request_security._apply_security_headers(Response())
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+        public = Response(headers={"Cache-Control": "public, max-age=60"})
+        main.request_security._apply_security_headers(public)
+        self.assertEqual(public.headers["Cache-Control"], "public, max-age=60")
+
+    def test_log_redaction_covers_nested_provider_credentials(self):
+        fields = {"event": "ok", "X-Firebase-AppCheck": "private",
+                  "rows": [{"Set-Cookie": "private", "access_token": "private",
+                            "razorpay_signature": "private", "status": 202}]}
+        self.assertEqual(main.observability._safe_fields(fields), {"event": "ok", "rows": [{"status": 202}]})
+
     def test_development_responses_skip_hsts(self):
         with patch.object(main.settings, "_IS_PRODUCTION", False):
             response = main.request_security._apply_security_headers(Response())

@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Callable, Dict
 
@@ -55,6 +56,45 @@ class ProviderCircuitBreaker:
             )
             if redis is not None and redis_url else None
         )
+
+    def reserve_speech(self, provider, seconds):
+        """Meter each speech request, including probes, alignment and split clips.
+
+        A configured requests/minute limit is shared by workers. Reserve before
+        the SDK call and keep failed attempts because upstream may count them.
+        """
+        limit = int(os.environ.get(provider.upper() + "_SPEECH_RPM", "0"))
+        if self._redis is None:
+            if limit:
+                raise RuntimeError("Speech rate accounting unavailable")
+            return
+        now = self._clock()
+        window = "lekha:speech:window:" + provider
+        day = f"lekha:speech:{int(now // 86400)}:{provider}"
+        try:
+            with self._redis.pipeline() as pipe:
+                if limit:
+                    # Atomic admission across all replicas, with no minute-boundary burst.
+                    accepted = self._redis.eval("""
+                        redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1] - 60)
+                        if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then return 0 end
+                        redis.call('ZADD', KEYS[1], ARGV[1], ARGV[3])
+                        redis.call('EXPIRE', KEYS[1], 61)
+                        return 1
+                    """, 1, window, now, limit, uuid.uuid4().hex)
+                    if not accepted:
+                        raise RuntimeError("Speech provider minute capacity reached")
+                pipe.hincrby(day, "attempts", 1)
+                if seconds is None:
+                    pipe.hincrby(day, "unknown_duration", 1)
+                else:
+                    pipe.hincrby(day, "audio_ms", int(round(seconds * 1000)))
+                pipe.expire(day, 14 * 86400)
+                pipe.execute()
+        except Exception as error:
+            if limit:
+                raise RuntimeError("Speech request capacity unavailable") from error
+            print(f"[Speech] Meter unavailable: {type(error).__name__}")
 
     def _key(self, provider: str) -> str:
         return f"lekha:transcription-provider-health:{provider}"

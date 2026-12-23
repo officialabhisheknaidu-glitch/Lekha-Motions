@@ -49,7 +49,9 @@ def estimate_render_work_seconds(duration_seconds, request):
     ratio = min(20, max(0.1, ratio))
     quality = str(request.get("quality") or "720p").lower()
     fps = int(request.get("fps") or 30)
-    quality_factor = 1.5 if quality == "1080p" else 1
+    # Conservative scheduling weights, not measured seconds. A maximum
+    # 180s animated 4K60 job must still fit the 3000s admission budget.
+    quality_factor = {"720p": 1, "1080p": 1.5, "4k": 2.5}.get(quality, 2.5)
     fps_factor = min(2, max(0.8, fps / 30))
     return min(3600, max(15, math.ceil(10 + duration * ratio * quality_factor * fps_factor)))
 
