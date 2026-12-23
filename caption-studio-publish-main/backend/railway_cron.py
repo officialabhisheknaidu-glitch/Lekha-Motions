@@ -45,9 +45,9 @@ except ImportError:  # pragma: no cover - production dependency is pinned
     Job = None
 
 try:
-    from .gcp_queue_metrics import queue_snapshot
+    from .traffic_control import check_queue_age, reconcile_api
 except ImportError:  # pragma: no cover - run as a script from backend/
-    from gcp_queue_metrics import queue_snapshot
+    from traffic_control import check_queue_age, reconcile_api
 
 
 def _log(event, **fields):
@@ -118,29 +118,6 @@ def check_redis_memory(connection, *, alert=None):
     return {"used_bytes": used, "limit_bytes": limit, "ratio": round(ratio, 3)}
 
 
-# A job still queued after this long means no worker is taking work: the
-# worker failed to wake, crashed on start, or every replica is busy.
-QUEUE_AGE_ALERT_SECONDS = 10 * 60
-
-
-def check_queue_age(queues, *, snapshot=None, alert=None):
-    """Return the oldest queued job's age per queue; alert when one waits too long."""
-    snapshot = snapshot or queue_snapshot
-    ages = {}
-    for queue in {getattr(item, "name", ""): item for item in queues if item is not None}.values():
-        depth, oldest = snapshot(queue, Job)
-        ages[queue.name] = {"depth": depth, "oldest_seconds": oldest}
-    stuck = {name: row for name, row in ages.items() if row["oldest_seconds"] >= QUEUE_AGE_ALERT_SECONDS}
-    if stuck and alert is not None:
-        detail = ", ".join(
-            f"{name}: {row['depth']} waiting, oldest {row['oldest_seconds'] // 60} min"
-            for name, row in sorted(stuck.items())
-        )
-        alert("queue_age", f"[Lekha] Jobs are waiting too long ({detail}). "
-                           "Check that the Railway workers wake and stay healthy.")
-    return ages
-
-
 def persist_analytics_totals(connection, db, *, persist=None, now=None):
     """At most once an hour: today's analytics totals so far and yesterday's final ones."""
     if not connection.set("lekha:cron:analytics-rollup", "1", nx=True, ex=3600):
@@ -191,6 +168,7 @@ def run_once(*, host=None, launch_queues=None):
         ("transcription_dispatch",
          lambda: host.TranscriptionJobs(host.get_db()).dispatch(host._transcription_queue)),
         ("media_scan_dispatch", host._dispatch_media_scans_once),
+        ("api_scaling", lambda: reconcile_api(host._rq_redis_client, idle=True)),
         ("render_scaling", lambda: render_autoscaling.reconcile(host._rq_redis_client, allow_down=True)),
         ("transcription_scaling", lambda: render_autoscaling.reconcile(
             host._rq_redis_client, allow_down=True, target=render_autoscaling.TRANSCRIPTION)),
@@ -223,7 +201,7 @@ def run_once(*, host=None, launch_queues=None):
                  seconds=round(time.monotonic() - started, 2))
         except Exception as error:
             failures.append(name)
-            _log("cron_step_failed", step=name, error_type=type(error).__name__, error=str(error)[:500])
+            _log("cron_step_failed", step=name, error_type=type(error).__name__)
             note_firestore_error = getattr(host, "_note_firestore_error", None)
             if note_firestore_error is not None:
                 note_firestore_error(error, f"cron:{name}")

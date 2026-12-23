@@ -6,6 +6,7 @@ place and every caller sees it.
 
 import json
 import secrets
+import time
 from datetime import timedelta
 from google.cloud import firestore
 
@@ -118,7 +119,24 @@ def admin_recovery_summary(req: api_models.AdminRecoveryRequest):
         "payment_reconcile_recent": reconcile_runs,
         "slo": observability._build_slo_snapshot(),
         "ai_system_usage_today": entitlements._read_system_ai_usage(db),
+        "speech_requests_today_utc": _speech_usage(app_state._redis_client),
     }
+
+
+def _speech_usage(connection):
+    """Requests initiated, not invoices. Missing counters never imply zero cost."""
+    if connection is None:
+        return None
+    try:
+        result = {}
+        day = int(time.time() // 86400)
+        for provider in ("openai", "sarvam"):
+            row = connection.hgetall(f"lekha:speech:{day}:{provider}")
+            result[provider] = {name: int(row.get(name, row.get(name.encode(), 0)))
+                                for name in ("attempts", "audio_ms", "unknown_duration")} if row else None
+        return result
+    except Exception:
+        return None
 
 
 @router.post("/api/admin/test-alerts")

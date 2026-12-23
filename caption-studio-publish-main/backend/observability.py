@@ -63,7 +63,12 @@ def _safe_fields(fields):
                 r"(?i)(?:https?://|bearer\s|@|[?&](?:token|signature)=|eyJ)", value):
             return "[redacted]"
         return value
-    return {key: clean(value) for key, value in fields.items() if str(key).lower() not in private}
+    private.update({"x_firebase_appcheck", "x_api_key", "set_cookie", "signature", "secret",
+                    "headers", "query_string", "idempotency_key", "app_check_token"})
+    def public(name):
+        name = str(name).lower().replace("-", "_")
+        return name not in private and not name.endswith(("_token", "_secret", "_signature", "_password"))
+    return {key: clean(value) for key, value in fields.items() if public(key)}
 
 
 def scrub_error_event(event, hint):
