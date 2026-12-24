@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
-import { getAnalytics, isSupported as isAnalyticsSupported, setAnalyticsCollectionEnabled } from 'firebase/analytics';
+import { initializeAnalytics, isSupported as isAnalyticsSupported, setAnalyticsCollectionEnabled } from 'firebase/analytics'
+import { updateGoogleConsent } from '@/lib/googleConsent'
 import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { getAuth, GoogleAuthProvider, signInAnonymously, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from 'firebase/auth';
 import { getFirestore, doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
@@ -56,13 +57,19 @@ try {
             if (choice === 'granted' && !analytics) {
                 isAnalyticsSupported()
                     .then((supported) => {
-                        if (supported && !analytics && getAnalyticsConsent() === 'granted') analytics = getAnalytics(app);
+                        if (!supported || analytics || getAnalyticsConsent() !== 'granted') return
+                        updateGoogleConsent({ analytics: true })
+                        analytics = initializeAnalytics(app, {
+                            config: { allow_google_signals: false, allow_ad_personalization_signals: false },
+                        })
                     })
                     .catch(() => {
                         // Analytics is optional; unsupported browsers must retain auth/editor access.
                     });
             } else if (analytics) {
-                setAnalyticsCollectionEnabled(analytics, choice === 'granted');
+                const enabled = choice === 'granted' && getAnalyticsConsent() === 'granted'
+                setAnalyticsCollectionEnabled(analytics, enabled)
+                updateGoogleConsent({ analytics: enabled })
             }
         };
         applyConsent(getAnalyticsConsent());

@@ -57,4 +57,19 @@ describe('analytics consent', () => {
     setAnalyticsConsent('maybe')
     expect(getAnalyticsConsent()).toBe('')
   })
+
+  it('honors withdrawal even when a previous grant stays readable and storage rejects changes', () => {
+    setAnalyticsConsent('granted')
+    const fail = () => { throw new Error('storage blocked') }
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(fail)
+    const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(fail)
+    try {
+      setAnalyticsConsent('denied')
+      expect(getAnalyticsConsent()).toBe('denied')
+    } finally {
+      write.mockRestore()
+      remove.mockRestore()
+      setAnalyticsConsent('')
+    }
+  })
 })
