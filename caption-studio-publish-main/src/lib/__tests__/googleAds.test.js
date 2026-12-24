@@ -23,12 +23,33 @@ describe('Google Ads acquisition measurement', () => {
   it('uses the actual purchase value and prevents repeated payment reporting', async () => {
     const ads = await import('../googleAds')
     ads.setAdsConsent('granted')
+    expect(Array.from(window.dataLayer[0])).toEqual(['consent', 'default', {
+      analytics_storage: 'denied', ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'denied',
+    }])
     const receipt = { transaction_id: 'payment-123', value: 299, currency: 'INR' }
     expect(ads.trackAdsConversion('purchase', receipt)).toBe(true)
     expect(ads.trackAdsConversion('purchase', receipt)).toBe(false)
     expect(Array.from(window.dataLayer.at(-1))).toEqual(['event', 'conversion', {
       send_to: 'AW-18501179190/-qZvCMv4y7AdELauhvZE', ...receipt,
     }])
+  })
+
+  it('keeps analytics separate when advertising is withdrawn and storage writes fail', async () => {
+    const ads = await import('../googleAds')
+    const { updateGoogleConsent } = await import('../googleConsent')
+    updateGoogleConsent({ analytics: true })
+    ads.setAdsConsent('granted')
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+    try {
+      ads.setAdsConsent('denied')
+      expect(ads.getAdsConsent()).toBe('denied')
+      expect(Array.from(window.dataLayer.at(-1))).toEqual(['consent', 'update', {
+        analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+      }])
+      expect(ads.trackAdsConversion('signup', { transaction_id: 'withdrawn' })).toBe(false)
+    } finally {
+      write.mockRestore()
+    }
   })
 
   it('clears only advertising references when another tab withdraws consent', async () => {
@@ -42,6 +63,22 @@ describe('Google Ads acquisition measurement', () => {
     expect(localStorage.getItem('lekha.ads.sent.signup.test-user')).toBeNull()
     expect(localStorage.getItem('lekha.billingCurrency')).toBe('INR')
     expect(Array.from(window.dataLayer.at(-1))[2].ad_storage).toBe('denied')
+  })
+
+  it('applies both withdrawals even if the browser blocks cookie access', async () => {
+    const ads = await import('../googleAds')
+    const analytics = await import('../analyticsConsent')
+    ads.setAdsConsent('granted')
+    analytics.setAnalyticsConsent('granted')
+    const cookies = vi.spyOn(document, 'cookie', 'get').mockImplementation(() => { throw new Error('blocked') })
+    try {
+      ads.setAdsConsent('denied')
+      analytics.setAnalyticsConsent('denied')
+      expect(ads.getAdsConsent()).toBe('denied')
+      expect(analytics.getAnalyticsConsent()).toBe('denied')
+    } finally {
+      cookies.mockRestore()
+    }
   })
 
   it('honors Global Privacy Control even with an existing grant', async () => {
