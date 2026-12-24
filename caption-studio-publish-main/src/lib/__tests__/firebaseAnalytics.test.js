@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { setAnalyticsConsent } from '../analyticsConsent'
 
 const analytics = vi.hoisted(() => ({
-  getAnalytics: vi.fn(() => ({ source: 'firebase' })),
+  initializeAnalytics: vi.fn(() => ({ source: 'firebase' })),
   isSupported: vi.fn(async () => true),
   setAnalyticsCollectionEnabled: vi.fn(),
 }))
@@ -38,11 +38,19 @@ it('allows production GA4 discovery only after adult consent and stops collectio
     setAnalyticsConsent('granted')
     setAnalyticsConsent('denied')
     await Promise.resolve()
-    expect(analytics.getAnalytics).not.toHaveBeenCalled()
+    expect(analytics.initializeAnalytics).not.toHaveBeenCalled()
+    window.dataLayer = []
     setAnalyticsConsent('granted')
-    await vi.waitFor(() => expect(analytics.getAnalytics).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(analytics.initializeAnalytics).toHaveBeenCalledTimes(1))
+    expect(analytics.initializeAnalytics).toHaveBeenCalledWith(expect.anything(), {
+      config: { allow_google_signals: false, allow_ad_personalization_signals: false },
+    })
+    expect(Array.from(window.dataLayer[0])).toEqual(['consent', 'default', {
+      analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    }])
     setAnalyticsConsent('denied')
     expect(analytics.setAnalyticsCollectionEnabled).toHaveBeenLastCalledWith({ source: 'firebase' }, false)
+    expect(Array.from(window.dataLayer.at(-1))[2].analytics_storage).toBe('denied')
   } finally {
     vi.unstubAllEnvs()
     window.localStorage.clear()
