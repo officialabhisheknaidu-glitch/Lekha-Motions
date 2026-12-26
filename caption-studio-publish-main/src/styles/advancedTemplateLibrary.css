@@ -521,7 +521,13 @@
   display: none;
 }
 
-/* The sheet header already says "Templates"; keep the count and None. */
-.lekha-mobile-sheet .sidebar-template-gallery > div:first-child p {
-  display: none;
+.lekha-mobile-sheet .sidebar-template-gallery .advanced-template-section-label {
+  position: static;
+  padding-block: 0;
+  margin-block: 0 !important;
+}
+
+.lekha-mobile-sheet .sidebar-template-gallery .advanced-template-favorite-button {
+  width: 36px;
+  height: 36px;
 }

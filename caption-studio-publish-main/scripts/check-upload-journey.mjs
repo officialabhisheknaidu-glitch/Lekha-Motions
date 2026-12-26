@@ -152,17 +152,50 @@ try {
     await page.waitForSelector(`section[aria-label="${label} tools"]`, { visible: true })
     await settled()
   }
+  const checkPreview = async (label) => {
+    await page.waitForFunction(() => {
+      const panel = document.querySelector('#mobile-tool-panel')
+      return panel && getComputedStyle(panel).opacity === '1'
+    })
+    const layout = await page.evaluate(() => {
+      const frame = document.querySelector('.lekha-video-frame')
+      const panel = document.querySelector('#mobile-tool-panel')
+      const play = document.querySelector('[data-mobile-dock] button[aria-label="Play"]')
+      const rect = frame.getBoundingClientRect()
+      const tools = panel.getBoundingClientRect()
+      const hit = (el, y) => {
+        const box = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height * y))
+      }
+      return {
+        visible: rect.width > 70 && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+        separate: rect.bottom <= tools.top || rect.right <= tools.left,
+        unobstructed: [0.05, 0.75, 0.95].every(y => hit(frame, y)),
+        playable: !!play && hit(play, 0.5),
+        reachable: hit(panel.querySelector('[aria-label="Close panel"]'), 0.5) && tools.bottom <= innerHeight,
+      }
+    })
+    for (const [name, ok] of Object.entries(layout)) assert.ok(ok, label + ' should be ' + name)
+  }
   await settled()
   const before = await frameBox()
+  let editingFrame
   for (const label of ['Captions', 'Style', 'Text', 'Animate', 'Layers', 'Timeline', 'Templates']) {
     await openTab(label)
-    assert.deepEqual(await frameBox(), before, label + ' must keep the video size and position')
-    assert.ok(await page.$eval('[data-mobile-dock] section', panel => {
-      const box = panel.getBoundingClientRect()
-      const frame = document.querySelector('.lekha-video-frame').getBoundingClientRect()
-      const y = (Math.max(box.top, frame.top) + Math.min(box.bottom, frame.bottom)) / 2
-      return box.top < frame.bottom && box.bottom > frame.top && panel.contains(document.elementFromPoint(innerWidth / 2, y))
-    }), label + ' must be touchable above the preview')
+    await checkPreview(label)
+    editingFrame ??= await frameBox()
+    assert.deepEqual(await frameBox(), editingFrame, label + ' keeps the preview stable when switching tools')
+    if (label === 'Captions') {
+      const seek = '[data-mobile-dock] [aria-label="Seek"]'
+      await page.waitForFunction(selector => Number(document.querySelector(selector)?.getAttribute('aria-valuemax')) > 1, {}, seek)
+      await page.click('[data-mobile-dock] [aria-label="Play"]')
+      await page.waitForFunction(() => document.querySelector('video').currentTime > 0.1)
+      await page.waitForFunction(() => document.querySelector('video').ended)
+      await page.focus(seek)
+      await page.keyboard.press('Home')
+      await page.waitForFunction(() => document.querySelector('video').currentTime === 0)
+      await checkPreview('Playback and seeking')
+    }
   }
   const card = '[data-mobile-dock] [data-template-card-id]'
   await page.waitForSelector(card, { visible: true })
@@ -170,7 +203,35 @@ try {
   await page.click(card)
   await page.waitForSelector('[data-mobile-dock] section', { hidden: true, timeout: 5000 })
   await page.waitForFunction(id => JSON.parse(localStorage.getItem('captionEditorState')).captionStyle.template_20_id === id, {}, picked)
+  await settled()
   assert.deepEqual(await frameBox(), before, 'template selection returns to the same frame')
+  await openTab('Templates')
+  await page.click('[data-mobile-dock] [title="Reset primary"]')
+  await checkPreview('Template color adjustment')
+  await textClick('None')
+  await page.waitForSelector('#mobile-tool-panel', { hidden: true })
+
+  await openTab('Style')
+  await page.waitForSelector('[data-style-panel] button')
+  await page.evaluate(() => [...document.querySelectorAll('[data-style-panel] button')]
+    .find(button => button.textContent.trim() === 'Templates').click())
+  const advanced = '[data-mobile-dock] [data-template-kind="advanced"]'
+  await page.waitForSelector(advanced)
+  const styleId = await page.$eval(advanced, node => node.dataset.templateCardId)
+  await page.click(advanced)
+  await page.waitForSelector('#mobile-tool-panel', { hidden: true, timeout: 5000 })
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('captionEditorState')).captionStyle.template_id === id, {}, styleId)
+  await settled()
+  assert.deepEqual(await frameBox(), before, 'Style gallery also restores the preview')
+
+  await page.setViewport({ width: 320, height: 568 })
+  await openTab('Templates')
+  await checkPreview('Small phone')
+  await page.setViewport({ width: 667, height: 375 })
+  await settled()
+  await checkPreview('Rotated phone')
+  await page.click('[aria-label="Close panel"]')
+  await page.waitForSelector('#mobile-tool-panel', { hidden: true })
   await page.setViewport({ width: 1440, height: 1100 })
   await page.waitForSelector('[data-mobile-dock]', { hidden: true })
 
@@ -265,7 +326,7 @@ try {
   refuseInit = false
 
   assert.deepEqual(errors, [])
-  console.log('Local upload journey passed: upload reuse, device playback, delayed/failed/refused replacements preserve cloud projects, abandoned-upload deletion and early plan refusal.')
+  console.log('Local upload journey passed: upload reuse, mobile preview, playback, seeking, both template galleries, project isolation, abandoned-upload deletion and early plan refusal.')
 } catch (error) {
   console.error('Upload journey diagnostics:', errors, calls.map((call) => `${call.method} ${call.path}`).slice(-30), await page.evaluate(() => document.body.innerText.slice(0, 2500)))
   throw error

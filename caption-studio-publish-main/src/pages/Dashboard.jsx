@@ -276,6 +276,7 @@ export default function Dashboard() {
 
   // Floating Word Popup state
   const [wordPopup, setWordPopup] = useState(null);
+  const mobilePanelOpen = !isDesktopLayout && !isVideoFullscreen && (isMobileSheetOpen || !!wordPopup)
   const [wordPopupOpenCount, setWordPopupOpenCount] = useState(0);
   // Try floating again next time (the window may have been widened).
   useEffect(() => {
@@ -1109,7 +1110,7 @@ export default function Dashboard() {
     setCaptions(prev => clearPopupWordStyle(prev, wordPopup));
   };
 
-  const handleApplyTemplate = useCallback(async (templateStyle) => {
+  const handleApplyTemplate = useCallback(async (templateStyle, { customize = false } = {}) => {
     const operation = documentOperations.start('apply-template')
     const application = buildTemplateApplication({
       templateStyle,
@@ -1136,9 +1137,9 @@ export default function Dashboard() {
       }));
     }
     setWordPopup(null);
-    // Both mobile galleries share this handler. Color controls also reapply
-    // the style while dragging, so only dismiss for a card choice or None.
-    if (!isDesktopLayout && !templateStyle.template_color_customized) setIsMobileSheetOpen(false);
+    // A card (including a re-selection or None) finishes the choice. Live
+    // color edits share this handler and must leave their controls mounted.
+    if (!isDesktopLayout && !customize) setIsMobileSheetOpen(false)
     if (!application.templateSnapshot) {
       pushHistory(application.captions, application.style);
       operation.finish()
@@ -1249,6 +1250,7 @@ export default function Dashboard() {
       return (
         <Suspense fallback={<PanelLoadingFallback label="Loading captions" />}>
           <CaptionEditor
+            inDock={!isDesktopLayout}
             captions={captions}
             duration={duration}
             setCaptions={updateCaptions}
@@ -1523,7 +1525,10 @@ export default function Dashboard() {
         ) : (
           // Editor layout
           <div className="h-full flex flex-col overflow-hidden">
-          <div className={`flex-1 overflow-hidden ${isVideoFullscreen ? 'relative p-0' : 'flex flex-col lg:grid lg:grid-cols-[48px_285px_minmax(0,1fr)_285px] xl:grid-cols-[48px_300px_minmax(0,1fr)_300px] p-0 lg:p-3 gap-0 lg:gap-3'}`}>
+          <div
+            data-mobile-panel={mobilePanelOpen || undefined}
+            className={`flex-1 overflow-hidden ${isVideoFullscreen ? 'relative p-0' : 'flex flex-col lg:grid lg:grid-cols-[48px_285px_minmax(0,1fr)_285px] xl:grid-cols-[48px_300px_minmax(0,1fr)_300px] p-0 lg:p-3 gap-0 lg:gap-3'}`}
+          >
             {!isVideoFullscreen && isDesktopLayout && (
               <>
                 {/* Vertical Sidebar Navigation */}

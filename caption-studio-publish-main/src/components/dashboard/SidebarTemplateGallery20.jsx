@@ -1365,7 +1365,7 @@ function SidebarTemplateColorControls({ currentStyle, activeTemplate, onApplyTem
       ...currentStyle,
       ...patch,
       template_color_customized: true,
-    });
+    }, { customize: true })
   };
 
   return (
@@ -1440,10 +1440,10 @@ export default function SidebarTemplateGallery20({ currentStyle, onApplyTemplate
   };
 
   return (
-    <div className="sidebar-template-gallery h-full flex flex-col text-white">
-      <div className="mb-2 rounded-xl border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,0.02))] px-3 py-2">
+    <div className="sidebar-template-gallery h-full flex flex-col text-white max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:grid-rows-[auto_minmax(0,1fr)] max-lg:gap-x-2">
+      <div className="mb-2 rounded-xl border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,0.02))] px-3 py-2 max-lg:col-start-2 max-lg:row-start-1 max-lg:border-0 max-lg:bg-none max-lg:p-0">
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
+          <div className="min-w-0 max-lg:hidden">
             <p className="text-[9px] uppercase tracking-[0.28em] text-slate-500">Templates</p>
             <h2 className="text-xs font-semibold leading-tight text-white/92">{TOTAL_TEMPLATE_COUNT} Templates</h2>
             <p className="mt-0.5 text-[10px] leading-tight text-slate-400">Lekha template sets</p>
@@ -1451,7 +1451,7 @@ export default function SidebarTemplateGallery20({ currentStyle, onApplyTemplate
           <button
             type="button"
             onClick={() => onApplyTemplate?.({ template_id: '', template_20_id: '', show_inactive: true })}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors max-lg:h-9 ${
               !activeTemplateId && !currentStyle?.template_id
                 ? 'border-[#ffb629]/50 bg-[#ffb629]/12 text-[#ffd36a]'
                 : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
@@ -1459,7 +1459,7 @@ export default function SidebarTemplateGallery20({ currentStyle, onApplyTemplate
           >
             <X className="h-3 w-3" />
             <span>None</span>
-            {!activeTemplateId && !currentStyle?.template_id && <Check className="h-3 w-3" />}
+            {!activeTemplateId && !currentStyle?.template_id && <Check className="hidden lg:block h-3 w-3" />}
           </button>
         </div>
       </div>
@@ -1493,7 +1493,7 @@ export default function SidebarTemplateGallery20({ currentStyle, onApplyTemplate
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto pr-1 space-y-2">
+      <div className="flex-1 overflow-y-auto lg:pr-1 space-y-2 max-lg:col-span-2">
         {visibleTemplateSections.map((section) => (
           <div key={section.id} className="space-y-2 lekha-template-section">
             <div className="advanced-template-section-label !mb-2 !px-0">

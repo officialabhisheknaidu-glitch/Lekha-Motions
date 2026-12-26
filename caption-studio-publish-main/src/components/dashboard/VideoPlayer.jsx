@@ -630,12 +630,26 @@ export default function VideoPlayer({
 
   const handleLoadedMetadata = useCallback(() => {
     if (videoRef.current) {
-      if (Number.isFinite(videoRef.current.duration)) setDuration(videoRef.current.duration);
+      const length = videoRef.current.duration
+      if (Number.isFinite(length) && length > 0) setDuration(length)
       if (onVideoLoadedRef.current) {
         onVideoLoadedRef.current(videoRef.current);
       }
     }
   }, [setDuration]);
+
+  // A local clip may already have metadata when the lazy player mounts.
+  // Keep the scrubber in sync if its duration becomes available later.
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return undefined
+    const syncDuration = () => {
+      if (video.readyState >= 1) handleLoadedMetadata()
+    }
+    syncDuration()
+    video.addEventListener('durationchange', syncDuration)
+    return () => video.removeEventListener('durationchange', syncDuration)
+  }, [videoUrl, handleLoadedMetadata])
 
   const handleVideoSurfaceToggle = useCallback(() => {
     // Save an open text edit before playback can move its box off screen

@@ -45,6 +45,7 @@ import {
 
 
 function CaptionEditor({
+  inDock = false,
   captions,
   duration = 0,
   setCaptions,
@@ -320,13 +321,17 @@ function CaptionEditor({
   const transcriptCount = captions?.filter(cap => cap && !cap.isTextElement).length || 0;
 
   return (
-    <div data-caption-editor="true" className="h-full flex flex-col relative z-10">
+    <div
+      ref={inDock ? captionListRef : null}
+      data-caption-editor="true"
+      className="h-full relative z-10 overflow-y-auto overscroll-contain lg:flex lg:flex-col lg:overflow-visible"
+    >
       <span className="pointer-events-none absolute left-2 top-2 z-0 h-[18px] w-[18px] border-l border-t border-white/15" />
       <span className="pointer-events-none absolute left-2 bottom-2 z-0 h-[18px] w-[18px] border-l border-b border-white/15" />
-      <div className="relative z-10 flex items-center justify-between mb-5 pl-3">
+      <div className="relative z-10 flex items-center justify-between mb-2 lg:mb-5 pl-3">
         <div>
-          <p className="lekha-micro-label text-white">Captions</p>
-          <p className="text-[10px] text-slate-500 mt-1">{transcriptCount} transcript items</p>
+          <p className="lekha-micro-label text-white hidden lg:block">Captions</p>
+          <p className="text-[10px] text-slate-400 mt-1">{transcriptCount} transcript {transcriptCount === 1 ? 'item' : 'items'}</p>
         </div>
         <div className="flex items-center gap-1.5">
           <Button
@@ -352,7 +357,7 @@ function CaptionEditor({
 
       {onTranslate && transcriptCount > 0 && (
         <div
-          className="relative z-10 mb-3 flex h-8 items-center gap-1.5"
+          className="relative z-10 mb-2 lg:mb-3 flex h-8 items-center gap-1.5"
           title="Translates from your original captions. To return to them, translate to the original language."
         >
           <label htmlFor="caption-translate-target" className="sr-only">Translate captions to</label>
@@ -389,7 +394,7 @@ function CaptionEditor({
         </div>
       )}
 
-      <div className="relative z-10 mb-4">
+      <div className="relative z-10 mb-2 lg:mb-4">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
         <input
           ref={searchInputRef}
@@ -404,7 +409,7 @@ function CaptionEditor({
         </span>
       </div>
       {captionEditMessage && <DismissibleNotice key={captionEditMessage} closeLabel="Close caption editing notification" onDismiss={() => setCaptionEditMessage('')} className="relative z-10 -mt-2 mb-3 text-[11px] text-amber-200">{captionEditMessage}</DismissibleNotice>}
-      <div className="relative z-10 mb-4">
+      <div className="relative z-10 mb-1 lg:mb-4">
         <div className="flex items-center justify-between gap-2">
           <button type="button" onClick={() => setShowReplace((value) => !value)} className="text-[11px] font-semibold text-sky-200 hover:text-white">
             {showReplace ? 'Close find and replace' : 'Find and replace'}
@@ -433,8 +438,9 @@ function CaptionEditor({
         )}
       </div>
 
-      {/* Caption list */}
-      <div ref={captionListRef} className="relative z-10 flex-1 overflow-y-auto pr-1.5 pb-7 custom-scrollbar">
+      {/* Scroll the tools with the transcript in the dock so a short panel
+          can always reveal the selected row and the full text editor. */}
+      <div ref={inDock ? null : captionListRef} className="max-lg:contents relative z-10 flex-1 overflow-y-auto pr-1.5 pb-7 custom-scrollbar">
         <AnimatePresence>
           {filteredCaptions?.map((caption, index) => (
             <motion.div
