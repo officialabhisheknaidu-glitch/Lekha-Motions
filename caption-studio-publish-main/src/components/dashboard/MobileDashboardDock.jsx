@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Clock3, Maximize2, Pause, PencilLine, Play, SlidersHorizontal, Sparkles } from 'lucide-react'
-import { motion, useDragControls } from 'framer-motion'
+import { motion, useDragControls, useReducedMotion } from 'framer-motion'
 import { Slider } from '@/components/ui/slider'
 import { createLiveScrubber } from './liveScrub'
 
@@ -48,6 +48,7 @@ export default function MobileDashboardDock({
 }) {
   const [scrubTime, setScrubTime] = useState(null)
   const sheetDragControls = useDragControls()
+  const reduceMotion = useReducedMotion()
   // Seek bar drags show the frame under the finger (one seek in flight at a
   // time) and pause playback, resuming on release if it was playing.
   const getVideoElementRef = useRef(getVideoElement)
@@ -68,7 +69,7 @@ export default function MobileDashboardDock({
   const activeLineId = activeLine?.id || null
   const displayTime = scrubTime ?? currentTime
   const showTool = isSheetOpen && !wordEditor
-  const showCaptionStrip = !wordEditor && lines.length > 0
+  const showCaptionStrip = !isSheetOpen && !wordEditor && lines.length > 0
   const selectedItem = (captions || []).find((caption) => caption?.id === selectedCaptionId) || null
   // Style is global for caption lines but per-element for text elements.
   const contextTools = selectedItem ? [
@@ -113,7 +114,7 @@ export default function MobileDashboardDock({
       )
     }
     return (
-      <div className="h-full rounded-[18px] lekha-panel lekha-panel-corners p-3 overflow-hidden">
+      <div className="h-full overflow-hidden px-1">
         {renderEditorPanel()}
       </div>
     )
@@ -122,7 +123,7 @@ export default function MobileDashboardDock({
   return (
     <div data-mobile-dock="true" className="relative lg:hidden shrink-0 flex flex-col bg-[#050505]">
       {/* Transport */}
-      <div className={`flex items-center gap-2.5 px-3 pt-1 pb-2 ${showTool ? '[@media(max-height:660px)]:invisible' : ''}`}>
+      <div className="flex min-w-0 items-center gap-2 px-3 py-1">
         <button
           type="button"
           onClick={() => setIsPlaying(!isPlaying)}
@@ -155,12 +156,12 @@ export default function MobileDashboardDock({
             if (resumeAfterScrubRef.current) setIsPlaying(true)
             resumeAfterScrubRef.current = false
           }}
-          className="flex-1 py-3"
+          className="min-w-0 flex-1 py-5"
           trackClassName="h-1 bg-white/15"
           rangeClassName="h-1 bg-[#F5A623]"
           thumbClassName="h-5 w-5"
         />
-        <span className="w-9 shrink-0 font-mono text-[11px] tabular-nums text-slate-500">
+        <span className="w-9 shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
           {formatClock(duration)}
         </span>
         <button
@@ -173,11 +174,11 @@ export default function MobileDashboardDock({
         </button>
       </div>
 
-      {/* Keep the strip in flow so opening a tool never changes the frame height. */}
+      {/* Recover this space for the preview while editing. */}
       {showCaptionStrip && (
         <div
           ref={stripRef}
-          className={`flex gap-2 overflow-x-auto px-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${showTool ? '[@media(max-height:660px)]:invisible' : ''}`}
+          className="relative flex gap-2 overflow-x-auto px-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {lines.map((caption) => {
             const isActive = caption.id === activeLineId
@@ -206,23 +207,21 @@ export default function MobileDashboardDock({
         </div>
       )}
 
-      {/* The word editor takes the sheet slot in the layout, so the preview
-          shrinks above it instead of being covered. */}
+      {/* Both editors occupy the same grid slot, outside the preview. */}
       {wordEditor && (
-        <section aria-label="Word editor" className="relative shadow-[0_-18px_40px_-28px_rgba(0,0,0,0.95)]">
+        <section data-mobile-inspector aria-label="Word editor" className="min-h-0 overflow-y-auto overscroll-contain">
           {wordEditor}
         </section>
       )}
 
-      {/* In portrait the sheet floats above playback. Short screens use the
-          toolbar as the anchor so the handle stays within reach. */}
-      <div className="h-0 [@media(max-height:660px)]:relative">
-        {showTool && (
+      {showTool && (
+        <div data-mobile-inspector className="min-h-0 overflow-hidden">
           <motion.section
+            id="mobile-tool-panel"
             aria-label={`${activeToolLabel} tools`}
-            initial={{ y: 48, opacity: 0 }}
+            initial={reduceMotion ? false : { y: 16, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
             drag="y"
             dragListener={false}
             dragControls={sheetDragControls}
@@ -232,34 +231,33 @@ export default function MobileDashboardDock({
             onDragEnd={(_, info) => {
               if (info.offset.y > 70 || info.velocity.y > 500) setIsSheetOpen(false)
             }}
-            className="absolute inset-x-0 bottom-full z-[60] flex max-h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] flex-col overflow-hidden rounded-t-[22px] border-t border-white/10 bg-[#0a0a0a] shadow-[0_-18px_40px_-28px_rgba(0,0,0,0.95)]"
+            className="flex h-full flex-col overflow-hidden rounded-t-[20px] border-t border-white/10 bg-[#0d0d0e]"
           >
             {/* Grab handle + header: drag down to close, like a native sheet. */}
             <div
               onPointerDown={(event) => sheetDragControls.start(event)}
-              className="shrink-0 touch-none select-none"
+              className="relative flex h-11 shrink-0 touch-none select-none items-center justify-between pl-4 pr-2"
             >
-              <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-white/20" aria-hidden="true" />
-              <div className="flex items-center justify-between px-4 pt-1.5 pb-1.5">
-                <span className="text-[13px] font-bold text-white">{activeToolLabel}</span>
-                <button
-                  type="button"
-                  onClick={() => setIsSheetOpen(false)}
-                  aria-label="Close panel"
-                  className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-full bg-white/[0.06] text-slate-200 active:bg-white/15"
-                >
-                  <ChevronDown className="h-5 w-5" />
-                </button>
-              </div>
+              <span className="text-[13px] font-bold text-white">{activeToolLabel}</span>
+              <div className="absolute left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/25" aria-hidden="true" />
+              <button
+                type="button"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setIsSheetOpen(false)}
+                aria-label="Close panel"
+                className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full text-slate-200 active:bg-white/10"
+              >
+                <ChevronDown className="h-5 w-5" />
+              </button>
             </div>
-            <div className="min-h-0 overflow-y-auto overscroll-contain">
-              <div className="lekha-mobile-sheet h-[44dvh] min-h-[270px] max-h-[460px] overflow-hidden px-2 pb-2">
+            <div key={activeTab} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <div className="lekha-mobile-sheet h-full min-h-[164px] overflow-hidden px-2 pb-2">
                 {renderSheetBody()}
               </div>
             </div>
           </motion.section>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Toolbar: caption tools while a caption is selected, else global */}
       <nav
@@ -288,12 +286,13 @@ export default function MobileDashboardDock({
               key={tab.id}
               type="button"
               onClick={() => openTool(tab.id)}
-              aria-pressed={active}
+              aria-expanded={active}
+              aria-controls={active ? 'mobile-tool-panel' : undefined}
               className={`flex min-w-0 touch-manipulation flex-col items-center gap-1 pt-2.5 pb-2 transition-colors ${
-                active ? 'text-white' : 'text-slate-500 active:text-white'
+                active ? 'text-[#F5A623]' : 'text-slate-400 active:text-white'
               }`}
             >
-              <span className={`flex h-7 w-9 items-center justify-center rounded-full transition-colors ${active ? 'bg-white text-black' : ''}`}>
+              <span className={`flex h-7 w-9 items-center justify-center rounded-full transition-colors ${active ? 'bg-[#F5A623]/15' : ''}`}>
                 <Icon className="h-[18px] w-[18px]" />
               </span>
               <span className="w-full truncate text-center text-[10px] font-semibold leading-none tracking-tight">{tab.label}</span>

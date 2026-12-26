@@ -1303,7 +1303,7 @@ function BasicTemplateCard({
     : buildAppliedBasicTemplateStyle(template);
   const previewStyle = isActive ? { ...defaultStyle, ...currentStyle } : defaultStyle;
   const applyBasicTemplate = (patch = {}) => onApplyTemplate?.({ ...defaultStyle, ...patch });
-  const updateBasicTemplate = (patch) => onApplyTemplate?.({ ...defaultStyle, ...currentStyle, ...patch });
+  const updateBasicTemplate = (patch) => onApplyTemplate?.({ ...defaultStyle, ...currentStyle, ...patch }, { customize: true })
 
   if (isMovedLegacyTemplate) {
     return (
@@ -1577,7 +1577,7 @@ export default function AdvancedTemplateLibrary({
           const defaultStyle = buildAppliedTemplateStyle(template);
           const previewStyle = isActive ? { ...defaultStyle, ...currentStyle } : defaultStyle;
           const applyTemplate = () => onApplyTemplate?.(defaultStyle);
-          const updateTemplate = (patch) => onApplyTemplate?.({ ...defaultStyle, ...currentStyle, ...patch });
+          const updateTemplate = (patch) => onApplyTemplate?.({ ...defaultStyle, ...currentStyle, ...patch }, { customize: true })
 
           return (
             <Fragment key={template.id}>

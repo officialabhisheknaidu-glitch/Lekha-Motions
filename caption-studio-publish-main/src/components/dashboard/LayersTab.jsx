@@ -87,8 +87,8 @@ export default function LayersTab({
   };
 
   return (
-    <div className="h-full flex flex-col text-white">
-      <div className="mb-4">
+    <div className="h-full flex flex-col text-white max-lg:overflow-y-auto max-lg:overscroll-contain">
+      <div className="mb-4 max-lg:hidden">
         <p className="text-[10px] uppercase tracking-[0.32em] text-slate-400">Layers</p>
         <h2 className="text-lg font-semibold mt-1">Scene Stack</h2>
         <p className="text-xs text-slate-500 mt-1">
@@ -96,7 +96,7 @@ export default function LayersTab({
         </p>
       </div>
 
-      <div className="mb-4 rounded-lg border border-white/10 bg-white/[0.035] p-3">
+      <div className="mb-4 rounded-lg border border-white/10 bg-white/[0.035] p-3 max-lg:order-last max-lg:mt-3">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-slate-400">Brand Kits</p>
@@ -156,7 +156,7 @@ export default function LayersTab({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 mb-4">
+      <div className="hidden lg:grid grid-cols-2 gap-2 mb-4">
         <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
           <Captions className="w-4 h-4 text-sky-300 mb-2" />
           <p className="text-xl font-semibold">{captionLayers.length}</p>
@@ -169,7 +169,7 @@ export default function LayersTab({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto custom-scrollbar pr-1 space-y-2">
+      <div className="lg:flex-1 lg:overflow-y-auto custom-scrollbar pr-1 space-y-2">
         {layers.length === 0 ? (
           <div className="h-full min-h-[260px] rounded-2xl border border-dashed border-white/10 bg-white/[0.02] flex flex-col items-center justify-center text-center p-6">
             <Layers className="w-8 h-8 text-slate-600 mb-3" />

@@ -484,7 +484,7 @@ function StyleControls({
         </div>
       ) : (
     <>
-    <div role="tablist" aria-label="Style sections" className="lg:hidden shrink-0 flex gap-2 overflow-x-auto border-b border-white/10 px-3 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div role="tablist" aria-label="Style sections" className="lg:hidden shrink-0 flex gap-1.5 overflow-x-auto border-b border-white/10 px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {mobileStyleSections.map((section) => {
         const active = activeMobileStyleSection === section.id
         return (
@@ -494,7 +494,7 @@ function StyleControls({
             role="tab"
             aria-selected={active}
             onClick={() => setMobileStyleSection(section.id)}
-            className={`shrink-0 touch-manipulation rounded-full border px-4 py-2 text-[13px] font-semibold transition-colors ${
+            className={`shrink-0 grow touch-manipulation rounded-full border px-2 py-2 text-[13px] font-semibold transition-colors ${
               active
                 ? 'border-white/30 bg-white text-black'
                 : 'border-white/10 bg-white/[0.04] text-slate-300 active:bg-white/15'
@@ -505,7 +505,7 @@ function StyleControls({
         )
       })}
     </div>
-    <div className="flex-1 overflow-y-auto px-4 py-4 lg:py-7 custom-scrollbar">
+    <div className="flex-1 overflow-y-auto px-4 py-2 lg:py-7 custom-scrollbar">
       <h2 className="hidden">
         {selectedTextElement ? 'Text Element Style' : 'Caption Style'}
       </h2>

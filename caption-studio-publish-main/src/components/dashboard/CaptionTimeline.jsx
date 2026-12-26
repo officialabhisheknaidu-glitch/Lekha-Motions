@@ -552,7 +552,7 @@ export default function CaptionTimeline({
             <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white">Timeline</span>
           </button>
         )}
-        <button type="button" onClick={() => setIsPlaying(!isPlaying)} className={`${toolButton} bg-white !text-black hover:!bg-slate-200`} aria-label={isPlaying ? 'Pause' : 'Play'} title={isPlaying ? 'Pause' : 'Play'}>
+        <button type="button" onClick={() => setIsPlaying(!isPlaying)} className={`${toolButton} max-lg:hidden bg-white !text-black hover:!bg-slate-200`} aria-label={isPlaying ? 'Pause' : 'Play'} title={isPlaying ? 'Pause' : 'Play'}>
           {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="ml-0.5 h-3.5 w-3.5" />}
         </button>
         <span className="min-w-[78px] px-1 font-mono text-[10px] tabular-nums text-sky-100" aria-live="off">
@@ -560,10 +560,10 @@ export default function CaptionTimeline({
         </span>
         <span className="mx-1 h-4 w-px bg-white/10" />
         <button type="button" onClick={splitAtPlayhead} className={toolButton} title="Split the clip at the playhead (S)" aria-label="Split at playhead">
-          <Scissors className="h-3.5 w-3.5" /><span className="hidden sm:inline">Split</span>
+          <Scissors className="h-3.5 w-3.5" /><span className="hidden lg:inline">Split</span>
         </button>
         <button type="button" onClick={deleteSelected} disabled={!selectedClip} className={toolButton} title="Delete the selected clip (Delete)" aria-label="Delete selected clip">
-          <Trash2 className="h-3.5 w-3.5" /><span className="hidden sm:inline">Delete</span>
+          <Trash2 className="h-3.5 w-3.5" /><span className="hidden lg:inline">Delete</span>
         </button>
         <button
           type="button"
@@ -573,7 +573,7 @@ export default function CaptionTimeline({
           title="Snap to the playhead and clip edges (hold Alt to drag freely)"
           aria-label="Snapping"
         >
-          <Magnet className="h-3.5 w-3.5" /><span className="hidden md:inline">Snap</span>
+          <Magnet className="h-3.5 w-3.5" /><span className="hidden lg:inline">Snap</span>
         </button>
         {notice && <DismissibleNotice key={notice} closeLabel="Close timeline notification" onDismiss={() => setNotice('')} contentClassName="min-w-0 truncate" className="ml-1 min-w-0 text-[10px] text-amber-200">{notice}</DismissibleNotice>}
         <div className="ml-auto flex items-center gap-1">
@@ -588,7 +588,7 @@ export default function CaptionTimeline({
             max={100}
             value={Math.round((Math.log(pps / fitPps) / Math.log(Math.max(1.0001, MAX_PPS / fitPps))) * 100) || 0}
             onChange={(event) => zoomTo(fitPps * Math.pow(Math.max(1.0001, MAX_PPS / fitPps), Number(event.target.value) / 100))}
-            className="hidden h-1 w-20 cursor-pointer accent-white sm:block"
+            className="hidden h-1 w-20 cursor-pointer accent-white md:block"
           />
           <button type="button" onClick={() => zoomTo(pps * 1.5)} className={toolButton} title="Zoom in (+)" aria-label="Zoom in">
             <ZoomIn className="h-3.5 w-3.5" />
