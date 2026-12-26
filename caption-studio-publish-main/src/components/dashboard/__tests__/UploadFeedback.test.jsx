@@ -40,6 +40,17 @@ describe('upload feedback and waveform recovery', () => {
     } finally { vi.useRealTimers() }
   })
 
+  it('exposes actual upload progress separately from the combined workflow', () => {
+    const { rerender } = render(<GeneratingCaptionsScreen elapsedSeconds={0} uploadPercent={50} />)
+    const bar = screen.getByRole('progressbar', { name: 'Caption progress' })
+    expect(bar.getAttribute('data-upload-percent')).toBe('50')
+    expect(bar.getAttribute('aria-valuetext')).toBe('Uploading video 50%')
+    expect(target()).toBe('20')
+    rerender(<GeneratingCaptionsScreen elapsedSeconds={0} uploadPercent={null} />)
+    expect(bar.hasAttribute('data-upload-percent')).toBe(false)
+    expect(bar.getAttribute('aria-valuetext')).toBe('Processing captions')
+  })
+
   it('skips a large local file without reading or decoding it', async () => {
     const file = new Blob(['fixture'])
     Object.defineProperty(file, 'size', { value: 201 * 1024 * 1024 })

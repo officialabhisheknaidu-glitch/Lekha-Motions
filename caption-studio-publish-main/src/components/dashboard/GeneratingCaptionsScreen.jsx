@@ -116,6 +116,8 @@ export default function GeneratingCaptionsScreen({ elapsedSeconds: processingSec
               aria-valuenow={Math.round(shownPercent)}
               data-target-percent={overallPercent}
               aria-label="Caption progress"
+              aria-valuetext={isUploading ? `Uploading video ${Math.round(Math.min(100, Math.max(0, Number(uploadPercent) || 0)))}%` : 'Processing captions'}
+              data-upload-percent={isUploading ? Math.min(100, Math.max(0, Number(uploadPercent) || 0)) : undefined}
               className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/[0.08]"
             >
               <div

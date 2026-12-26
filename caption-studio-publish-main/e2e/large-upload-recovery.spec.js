@@ -26,33 +26,41 @@ test.describe('real near-500 MiB browser upload recovery', () => {
 
     await page.goto('/Dashboard?entry=editor', { waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: /Upload Video/i }).click()
+    const initResponsePromise = page.waitForResponse(response => (
+      response.request().method() === 'POST' && response.url().includes('/api/uploads/init')
+    ))
     await page.locator('input[type="file"]').setInputFiles(mediaFixture)
+    const initResponse = await initResponsePromise
+    expect(initResponse.ok()).toBeTruthy()
+    const originalFileId = (await initResponse.json()).file_id
+    expect(originalFileId).toBeTruthy()
     await expect(page.getByRole('heading', { name: 'Caption Settings' })).toBeVisible()
     await page.getByRole('button', { name: /Generate Captions/i }).click()
-    const progress = page.getByRole('progressbar', { name: 'Video upload progress' })
+    const progress = page.getByRole('progressbar', { name: 'Caption progress' })
     await expect(progress).toBeVisible({ timeout: 30_000 })
     await expect.poll(
-      async () => Number(await progress.getAttribute('value') || 0) / fixtureBytes * 100,
+      async () => Number(await progress.getAttribute('data-upload-percent') || 0),
       { timeout: 15 * 60 * 1000, intervals: [1000] },
     ).toBeGreaterThanOrEqual(interruptPercent)
 
     // Reload aborts the browser request while preserving the upload receipt in
-    // localStorage. Reselecting the same file must use the authoritative GCS
-    // offset through /resume rather than create a duplicate upload.
+    // localStorage. Reselecting the same file must resume the original storage
+    // session rather than create a duplicate upload.
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: /Upload Video/i }).click()
-    await page.locator('input[type="file"]').setInputFiles(mediaFixture)
-    await expect(page.getByRole('heading', { name: 'Caption Settings' })).toBeVisible()
     const resumeResponsePromise = page.waitForResponse((response) => (
       response.request().method() === 'POST'
       && response.url().includes('/api/uploads/resume')
     ))
+    // Selecting the file starts its transfer before Generate is clicked.
+    await page.locator('input[type="file"]').setInputFiles(mediaFixture)
+    await expect(page.getByRole('heading', { name: 'Caption Settings' })).toBeVisible()
     await page.getByRole('button', { name: /Generate Captions/i }).click()
     const resumeResponse = await resumeResponsePromise
     expect(resumeResponse.ok()).toBeTruthy()
     const resumePayload = await resumeResponse.json()
     expect(resumePayload.resumed).toBe(true)
-    expect(resumePayload.file_id).toBeTruthy()
+    expect(resumePayload.file_id).toBe(originalFileId)
 
     await expect(page.locator('[data-caption-editor="true"]')).toBeVisible({
       timeout: 20 * 60 * 1000,
