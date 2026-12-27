@@ -56,16 +56,16 @@ export default function DashboardHeader({
   })();
 
   return (
-    <header className="h-14 bg-[#0a0a0a] border-b border-white/5 flex items-center justify-between px-4 lg:px-5 shadow-[0_1px_0_rgba(255,255,255,0.03)]">
+    <header className="h-12 lg:h-14 shrink-0 bg-[#0a0a0a] border-b border-white/5 flex items-center justify-between px-2 sm:px-4 lg:px-5 shadow-[0_1px_0_rgba(255,255,255,0.03)]">
       {/* Logo */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1 sm:gap-3">
         <Link to={createPageUrl('Home')} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <CaptionStudioLogo size="default" showText={true} />
         </Link>
         {/* Desktop shows this badge above the preview instead. */}
         <span
           title="Lekha Captions is in public beta — please report anything that looks wrong."
-          className="lg:hidden shrink-0 rounded-full border border-[#F5A623]/40 bg-[#F5A623]/10 px-2 py-0.5 text-[9px] font-bold uppercase leading-none tracking-[0.1em] text-[#F5A623]"
+          className={`${hasVideo && (isSaving || saveSuccess) ? 'hidden sm:block' : ''} lg:hidden shrink-0 rounded-full border border-[#F5A623]/40 bg-[#F5A623]/10 px-2 py-0.5 text-[9px] font-bold uppercase leading-none tracking-[0.1em] text-[#F5A623]`}
         >
           Beta
         </span>
@@ -74,7 +74,7 @@ export default function DashboardHeader({
       {/* Phone/tablet actions (matches the mobile dock breakpoint): undo/redo and Export stay one tap away; the rest
           lives in the overflow menu. */}
       {hasVideo && (
-        <div className="flex lg:hidden items-center gap-1.5">
+        <div className="flex lg:hidden items-center sm:gap-1.5">
           {/* Save lives in the overflow menu here, so confirm it inline. */}
           {(isSaving || saveSuccess) && (
             <DismissibleNotice key={isSaving ? 'saving' : 'saved'} closeLabel="Close save status notification" contentClassName="flex items-center gap-1" className="text-[11px] font-semibold text-emerald-300">
@@ -134,9 +134,9 @@ export default function DashboardHeader({
           <Button
             onClick={onExportClick}
             size="sm"
-            className="ml-1 h-10 bg-white hover:bg-gray-100 text-black font-bold rounded-full px-4"
+            className="ml-1 h-10 bg-white hover:bg-gray-100 text-black font-bold rounded-full px-3 sm:px-4"
           >
-            <Download className="w-4 h-4 mr-1.5" />
+            <Download className="hidden sm:block w-4 h-4 mr-1.5" />
             Export
           </Button>
         </div>

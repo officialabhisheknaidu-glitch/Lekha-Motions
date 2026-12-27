@@ -1,5 +1,6 @@
 import { memo, useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { applyCanvasTextEdit } from './useCanvasTextEditing'
 import { Textarea } from '@/components/ui/textarea';
 import DismissibleNotice from './DismissibleNotice';
 import {
@@ -46,6 +47,7 @@ import {
 
 function CaptionEditor({
   inDock = false,
+  onPause,
   captions,
   duration = 0,
   setCaptions,
@@ -65,7 +67,8 @@ function CaptionEditor({
   const [showAutoTip, setShowAutoTip] = useState(false);
   const [openTipId, setOpenTipId] = useState(null);
   const [query, setQuery] = useState('');
-  const [editingCaptionId, setEditingCaptionId] = useState(null);
+  const [editingCaptionId, setEditingCaptionId] = useState(inDock ? selectedCaptionId : null)
+  const [moreTools, setMoreTools] = useState(false)
   const captionListRef = useRef(null);
 
   // Bring the selected caption's row into view when it is off-screen (e.g.
@@ -106,7 +109,7 @@ function CaptionEditor({
     setShowAutoTip(false);
     setOpenTipId(null);
     if (!user?.uid) return;
-    if (window.matchMedia('(max-width: 767px)').matches) return;
+    if (inDock || window.matchMedia('(max-width: 767px)').matches) return;
     const key = `pro_tip_uid_${user.uid}`;
     try {
       const legacy = user.email && `pro_tip_shown_${user.email}`;
@@ -121,7 +124,7 @@ function CaptionEditor({
     setShowAutoTip(true);
     const timer = setTimeout(() => setShowAutoTip(false), 8000);
     return () => clearTimeout(timer);
-  }, [user?.uid, user?.email]);
+  }, [user?.uid, user?.email, inDock]);
 
   useEffect(() => {
     const focusTranscriptSearch = (event) => {
@@ -320,6 +323,30 @@ function CaptionEditor({
     ?.filter(cap => !query.trim() || (cap.text || '').toLowerCase().includes(query.toLowerCase()));
   const transcriptCount = captions?.filter(cap => cap && !cap.isTextElement).length || 0;
 
+  // Text layers are not transcript rows. Edit the selected layer directly
+  // using the same word-style reconciliation as edits on the canvas.
+  const layer = inDock && captions?.find(item => item?.isTextElement && item.id === selectedCaptionId)
+  if (layer) {
+    return (
+      <div className="space-y-2 px-1">
+        <label htmlFor="mobile-layer-text" className="text-xs text-slate-300">Text box</label>
+        <Textarea
+          id="mobile-layer-text"
+          key={layer.id}
+          value={layer.text || ''}
+          onFocus={onPause}
+          onChange={event => {
+            const text = event.target.value
+            setCaptions(items => items.map(item => item.id === layer.id ? applyCanvasTextEdit(item, text) : item), { coalesce: true })
+          }}
+          dir="auto"
+          rows={3}
+          className="resize-none rounded-xl border-white/15 bg-black/50 text-white"
+        />
+      </div>
+    )
+  }
+
   return (
     <div
       ref={inDock ? captionListRef : null}
@@ -331,9 +358,20 @@ function CaptionEditor({
       <div className="relative z-10 flex items-center justify-between mb-2 lg:mb-5 pl-3">
         <div>
           <p className="lekha-micro-label text-white hidden lg:block">Captions</p>
-          <p className="text-[10px] text-slate-400 mt-1">{transcriptCount} transcript {transcriptCount === 1 ? 'item' : 'items'}</p>
+          <p className="text-[10px] text-slate-400 mt-1">{transcriptCount} {inDock ? (transcriptCount === 1 ? 'line' : 'lines') : (transcriptCount === 1 ? 'transcript item' : 'transcript items')}</p>
         </div>
         <div className="flex items-center gap-1.5">
+          {inDock && (
+            <button
+              type="button"
+              aria-expanded={moreTools}
+              onClick={() => setMoreTools(!moreTools)}
+              className="flex h-9 items-center gap-1 rounded-lg border border-white/15 px-2 text-xs"
+            >
+              <Languages className="h-4 w-4" /> Tools
+              <ChevronDown className="h-3 w-3" />
+            </button>
+          )}
           <Button
             onClick={() => addCaptions(1)}
             size="sm"
@@ -343,7 +381,7 @@ function CaptionEditor({
             <Plus className="w-3.5 h-3.5 mr-1" />
             Add
           </Button>
-          <Button
+          {(!inDock || moreTools) && <Button
             onClick={() => addCaptions(5)}
             size="sm"
             variant="outline"
@@ -351,11 +389,11 @@ function CaptionEditor({
           >
             <Plus className="w-3.5 h-3.5 mr-1" />
             Add 5
-          </Button>
+          </Button>}
         </div>
       </div>
 
-      {onTranslate && transcriptCount > 0 && (
+      {(!inDock || moreTools) && onTranslate && transcriptCount > 0 && (
         <div
           className="relative z-10 mb-2 lg:mb-3 flex h-8 items-center gap-1.5"
           title="Translates from your original captions. To return to them, translate to the original language."
@@ -398,6 +436,7 @@ function CaptionEditor({
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
         <input
           ref={searchInputRef}
+          type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Search transcript"
@@ -409,7 +448,7 @@ function CaptionEditor({
         </span>
       </div>
       {captionEditMessage && <DismissibleNotice key={captionEditMessage} closeLabel="Close caption editing notification" onDismiss={() => setCaptionEditMessage('')} className="relative z-10 -mt-2 mb-3 text-[11px] text-amber-200">{captionEditMessage}</DismissibleNotice>}
-      <div className="relative z-10 mb-1 lg:mb-4">
+      {(!inDock || moreTools) && <div className="relative z-10 mb-1 lg:mb-4">
         <div className="flex items-center justify-between gap-2">
           <button type="button" onClick={() => setShowReplace((value) => !value)} className="text-[11px] font-semibold text-sky-200 hover:text-white">
             {showReplace ? 'Close find and replace' : 'Find and replace'}
@@ -436,8 +475,9 @@ function CaptionEditor({
             <p className="col-span-2 text-[10px] text-slate-500">Replacement clears word-level timings and styling on changed captions so they cannot drift onto the wrong words.</p>
           </div>
         )}
-      </div>
+      </div>}
 
+      {query.trim() && !filteredCaptions?.length && <p role="status" className="p-4 text-center text-sm text-slate-300">No matching captions</p>}
       {/* Scroll the tools with the transcript in the dock so a short panel
           can always reveal the selected row and the full text editor. */}
       <div ref={inDock ? null : captionListRef} className="max-lg:contents relative z-10 flex-1 overflow-y-auto pr-1.5 pb-7 custom-scrollbar">
@@ -458,14 +498,14 @@ function CaptionEditor({
                 onSeek(caption.start_time);
               }}
             >
-              <div className="min-h-[92px] py-5 px-2.5">
+              <div className="py-2 lg:min-h-[92px] lg:py-5 px-2.5">
                 <div className="flex items-start gap-3.5">
                   <span className={`w-8 shrink-0 font-serif italic text-[28px] leading-none ${selectedCaptionId === caption.id ? 'text-sky-100' : 'text-slate-700'}`}>
                     {String(index + 1).padStart(2, '0')}
                   </span>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-2.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-2 lg:mb-2.5 min-w-0">
                       <span className="shrink-0 whitespace-nowrap text-[9px] font-mono text-slate-500 tracking-[0.08em]">
                         {formatTime(caption.start_time || 0)} - {formatTime(caption.end_time || 0)}
                       </span>
@@ -555,6 +595,10 @@ function CaptionEditor({
                           placeholder="Enter caption text... (Press Enter for new line)"
                           data-caption-id={caption.id}
                           aria-label="Caption text"
+                          onFocus={inDock ? () => {
+                            onPause?.()
+                            onSeek(caption.start_time)
+                          } : undefined}
                           dir="auto"
                           onKeyDown={(event) => {
                             if (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
@@ -565,6 +609,12 @@ function CaptionEditor({
                         />
 
                         <div className="flex flex-wrap items-center gap-2">
+                          {inDock && (
+                            <button type="button" className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-black" onClick={event => {
+                              event.stopPropagation()
+                              setEditingCaptionId(null)
+                            }}>Done</button>
+                          )}
                           <button type="button" onClick={() => onPlayCaption?.(caption)} className="rounded border border-white/20 px-2 py-1 text-xs">Play phrase</button>
                           <button type="button" onClick={() => nudgeCaption(caption, -0.1)} className="rounded border border-white/20 px-2 py-1 text-xs" title="Alt + Left in caption text">Earlier 0.1s</button>
                           <button type="button" onClick={() => nudgeCaption(caption, 0.1)} className="rounded border border-white/20 px-2 py-1 text-xs" title="Alt + Right in caption text">Later 0.1s</button>
@@ -676,7 +726,19 @@ function CaptionEditor({
                       </div>
                     ) : (
                       <>
-                        <p className="text-white text-[15px] font-semibold leading-snug line-clamp-3">{caption.text || ''}</p>
+                        {inDock ? (
+                          <button
+                            type="button"
+                            className="flex min-h-10 w-full items-center justify-between gap-2 text-left text-[15px] font-semibold text-white"
+                            onClick={() => {
+                              onPause?.()
+                              setEditingCaptionId(caption.id)
+                            }}
+                          >
+                            <span dir="auto" className="line-clamp-3 break-words">{caption.text || 'Edit caption'}</span>
+                            <Edit3 className="h-4 w-4 shrink-0 text-slate-400" />
+                          </button>
+                        ) : <p className="text-white text-[15px] font-semibold leading-snug line-clamp-3">{caption.text || ''}</p>}
                         {selectedCaptionId === caption.id && (() => {
                           const layoutMode = getCaptionLayoutMode(caption);
                           const layoutMotion = getCaptionLayoutMotion(caption);
@@ -765,7 +827,7 @@ function CaptionEditor({
                       </>
                     )}
                   </div>
-                  <GripVertical className="w-4 h-4 text-gray-700 mt-1 opacity-0 group-hover:opacity-100 transition-opacity cursor-grab" />
+                  <GripVertical className="hidden lg:block w-4 h-4 text-gray-700 mt-1 opacity-0 group-hover:opacity-100 transition-opacity cursor-grab" />
                 </div>
               </div>
             </motion.div>

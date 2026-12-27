@@ -32,7 +32,7 @@ function guideFinished() {
   }
 }
 
-export default function EditorGuide({ active }) {
+export default function EditorGuide({ active, inDock = false }) {
   const [hidden, setHidden] = useState(guideFinished)
   const [step, setStep] = useState(0)
 
@@ -48,6 +48,26 @@ export default function EditorGuide({ active }) {
   }
   const last = step === EDITOR_GUIDE_STEPS.length - 1
   const { title, body } = EDITOR_GUIDE_STEPS[step]
+
+  if (inDock) {
+    const hints = [
+      'Tap a caption below to edit its text and timing.',
+      'Tap a word in the video to style just that word.',
+      'Choose a template, then fine-tune it in Style.',
+      'Use Export to save a video or subtitle file.',
+    ]
+    return (
+      <section aria-label="Quick guide" data-mobile-guide className="mx-2 mb-2 flex items-center rounded-xl border border-white/10 bg-white/5 text-white">
+        <button type="button" aria-label="Skip guide" onClick={finish} className="flex h-10 w-10 shrink-0 items-center justify-center text-slate-300">
+          <X className="h-4 w-4" />
+        </button>
+        <p aria-live="polite" className="flex-1 py-2 text-xs leading-snug">{hints[step]}</p>
+        <button type="button" className="h-11 px-3 text-xs font-semibold text-[#F5A623]" onClick={() => last ? finish() : setStep(step + 1)}>
+          {last ? 'Done' : 'Next'}
+        </button>
+      </section>
+    )
+  }
 
   return (
     // A labelled region, not a dialog: it never blocks the editor or traps focus.

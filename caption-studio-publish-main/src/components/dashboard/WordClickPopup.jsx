@@ -20,53 +20,13 @@ import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from '@/components/ui/switch';
 import { motion, useDragControls, useMotionValue } from 'framer-motion';
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { FixedSizeList as List } from 'react-window';
-import { loadGoogleFont, detectScript, scriptFontMap } from './fontUtils';
-import { Check, Search, ChevronDown } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import EditorFontPicker from './EditorFontPicker'
+import { detectScript, scriptFontMap } from './fontUtils';
 import { apiRequest } from '@/lib/apiClient';
 import { computeFloatingWordEditorRect } from './wordEditorPlacement';
 import { wordHasBackground } from '@/lib/wordStyleEdits';
 import { cssColorToHex, normalizeHexColor } from '@/lib/colorUtils';
 
-const FontRow = React.memo(({ data, index, style }) => {
-  const font = data.items[index];
-  const isSelected = font ? data.selectedValue === font.value : false;
-
-  React.useEffect(() => {
-    if (font?.value && font.value !== '___CUSTOM___' && !font.isHeader) {
-      loadGoogleFont(font.value, [400]).catch(e => console.warn(`Font preview load failed (${font.value}):`, e));
-    }
-  }, [font?.value, font?.isHeader]);
-
-  if (!font) return null;
-
-  if (font.isHeader) {
-    return (
-      <div style={style} className="flex items-end pb-2 px-3 bg-black/20 pt-4 pointer-events-none">
-        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">{font.label}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={style}
-      className={`flex items-center px-3 cursor-pointer transition-colors hover:bg-white/10 hover:text-white ${isSelected ? 'bg-white/20 text-white font-medium' : 'text-white'}`}
-      onClick={(e) => {
-        e.stopPropagation();
-        data.onSelect(font.value);
-      }}
-    >
-      <span style={{ fontFamily: font.value, fontSize: '15px' }} className="truncate flex-1">
-        {font.label}
-      </span>
-      {isSelected && <Check className="ml-1 h-4 w-4 shrink-0 text-white" />}
-    </div>
-  );
-});
-FontRow.displayName = 'FontRow';
 
 
 // Word offset field. A controlled number input turned the "-" typed before a
@@ -139,7 +99,6 @@ export default function WordClickPopup({ word, position, onEdit, onClose, onRese
   const [customColor2, setCustomColor2] = useState('#334155'); // dark
   const createGradient = (c1, c2) => `linear-gradient(135deg, ${c1} 0%, ${c2} 100%)`;
 
-  const [customFontInput, setCustomFontInput] = useState('');
   const [googleFontsList, setGoogleFontsList] = useState([])
   const [effectsOpen, setEffectsOpen] = useState(false)
 
@@ -207,7 +166,7 @@ export default function WordClickPopup({ word, position, onEdit, onClose, onRese
 
   const placementClassName = {
     panel: 'relative flex h-full min-h-0 flex-col overflow-hidden rounded-[18px] border border-white/10 bg-zinc-900',
-    sheet: 'relative flex h-full min-h-[220px] flex-col overflow-hidden rounded-t-[22px] border-t border-white/10 bg-zinc-900',
+    sheet: 'relative flex h-full min-h-0 flex-col overflow-hidden rounded-t-[22px] border-t border-white/10 bg-zinc-900',
     floating: 'fixed z-[60] flex flex-col overflow-hidden rounded-xl border border-white/10 bg-zinc-900 shadow-2xl',
   }[placement] || '';
   const floatingStyle = isFloating && floatingRect ? {
@@ -312,94 +271,14 @@ export default function WordClickPopup({ word, position, onEdit, onClose, onRese
               {/* Font Family */}
               <div className="z-50 relative">
                 <label className="text-xs text-gray-500 mb-2 block uppercase tracking-wider">Font Family</label>
-                <Popover modal={true}>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-full justify-between h-8 bg-zinc-900 border-white/10 text-white text-xs hover:bg-zinc-800 hover:text-white">
-                      <span className="truncate" style={{ fontFamily: currentStyle.fontFamily || 'Inter' }}>
-                        {currentStyle.fontFamily || 'Inter'}
-                      </span>
-                      <ChevronDown className="h-4 w-4 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[260px] p-0 bg-zinc-900 border-white/10" align="start" style={{ zIndex: 999999 }}>
-                    <div className="p-2 border-b border-white/10 sticky top-0 bg-zinc-900 z-10 flex gap-2">
-                      <div className="relative flex-1 text-white">
-                        <Search className="absolute left-2 top-2 h-4 w-4 text-gray-500" />
-                        <Input
-                          placeholder="Search 1000+ fonts..."
-                          className="pl-8 h-8 bg-black/50 border-white/10 text-xs"
-                          value={customFontInput}
-                          onChange={(e) => setCustomFontInput(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    <div className="h-[360px] w-full bg-zinc-900/50">
-                      {(() => {
-                        const search = customFontInput.toLowerCase();
-                        const detectedScript = detectScript(word || 'a');
-                        const options = scriptFontMap[detectedScript] || scriptFontMap.latin;
-                        const availableFonts = options.map(f => ({ value: f.name, label: f.name }));
-
-                        const allFonts = [...availableFonts];
-                        const existingNames = new Set(allFonts.map(f => f?.value));
-
-                        if (googleFontsList.length > 0) {
-                          googleFontsList.forEach(f => {
-                            if (!existingNames.has(f?.value)) {
-                              allFonts.push(f);
-                              existingNames.add(f?.value);
-                            }
-                          });
-                        }
-                        const sourceList = allFonts;
-
-                        let filtered = sourceList.filter(f => f?.value?.toLowerCase().includes(search));
-
-                        const defaultNames = availableFonts.map(f => f?.value);
-                        const defaults = defaultNames.map(name => filtered.find(f => f?.value === name)).filter(Boolean);
-                        const others = filtered.filter(f => !defaultNames.includes(f?.value));
-
-                        filtered = [];
-                        if (defaults.length > 0) {
-                          filtered.push({ isHeader: true, label: "Default Fonts", value: "___header_default___" });
-                          filtered.push(...defaults);
-                        }
-                        if (others.length > 0) {
-                          filtered.push({ isHeader: true, label: "Google Fonts", value: "___header_google___" });
-                          filtered.push(...others);
-                        }
-
-                        if (filtered.length === 0) {
-                          return <div className="p-8 text-center text-sm text-gray-500 flex flex-col items-center justify-center h-full">
-                            <Search className="w-8 h-8 text-gray-600 mb-2" />
-                            No fonts found matching "{customFontInput}"
-                          </div>;
-                        }
-
-                        return (
-                          <List
-                            height={360}
-                            itemCount={filtered.length}
-                            itemSize={44}
-                            width={260}
-                            itemData={{
-                              items: filtered,
-                              selectedValue: currentStyle.fontFamily || 'Inter',
-                              onSelect: async (val) => {
-                                onStyleChange('fontFamily', val)
-                                loadGoogleFont(val, [300, 400, 500, 600, 700, 800]).catch(err => {
-                                  console.warn('Font load error:', err)
-                                })
-                              }
-                            }}
-                          >
-                            {FontRow}
-                          </List>
-                        );
-                      })()}
-                    </div>
-                  </PopoverContent>
-                </Popover>
+                <EditorFontPicker
+                  inDock={placement === 'sheet'}
+                  word
+                  defaults={(scriptFontMap[detectScript(word || 'a')] || scriptFontMap.latin).map(f => ({ value: f.name, label: f.name }))}
+                  fonts={googleFontsList}
+                  value={currentStyle.fontFamily || 'Inter'}
+                  onSelect={family => onStyleChange('fontFamily', family)}
+                />
               </div>
 
               {/* Font Size */}
