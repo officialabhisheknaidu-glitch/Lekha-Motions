@@ -120,6 +120,7 @@ export default function VideoPlayer({
   wordPopup,
   setWordPopup,
   onVideoLoaded,
+  templatePreviewOnly = false,
   onVideoError,
   isVideoFullscreen,
   setIsVideoFullscreen
@@ -2933,7 +2934,17 @@ export default function VideoPlayer({
             }}
           />
 
-          {/* Word Click Popup — REMOVED FROM HERE, rendered outside overflow-hidden below */}
+          {/* A trial can have different word slots. A tap plays the preview
+              without starting a drag or editing the underlying project. */}
+          {templatePreviewOnly && (
+            <button
+              type="button"
+              data-video-control="true"
+              aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
+              className="absolute inset-0 z-[100] h-full w-full"
+              onClick={handleVideoSurfaceToggle}
+            />
+          )}
 
           </div>
         </div>

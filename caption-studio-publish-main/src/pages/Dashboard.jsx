@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/AuthContext';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import SidebarNav from '@/components/dashboard/SidebarNav';
 import { useMobileEditorViewport } from '@/components/dashboard/useMobileEditorViewport'
-import MobileDashboardDock from '@/components/dashboard/MobileDashboardDock';
+import MobileDashboardDock, { TemplatePreviewHeader } from '@/components/dashboard/MobileDashboardDock';
 import EditorNotices from '@/components/dashboard/EditorNotices';
 import EditorStatusBanners from '@/components/dashboard/EditorStatusBanners';
 import EditorEmptyState from '@/components/dashboard/EditorEmptyState';
@@ -278,6 +278,23 @@ export default function Dashboard() {
   // Floating Word Popup state
   const [wordPopup, setWordPopup] = useState(null);
   const mobilePanelOpen = !isDesktopLayout && !isVideoFullscreen && (isMobileSheetOpen || !!wordPopup)
+  // Keep comparisons outside the project, autosave, analysis and undo history.
+  const [trial, setTrial] = useState(null)
+  const templatePreview = !isDesktopLayout && isMobileSheetOpen && !wordPopup && trial?.tab === activeTab ? trial : null
+  const previewFrame = templatePreview?.templateStyle && !templatePreview.original ? templatePreview : null
+  useEffect(() => {
+    setTrial(null)
+  }, [currentUser?.uid, projectId, fileId, activeCaptionTrackId, activeTab, isDesktopLayout, isMobileSheetOpen, wordPopup])
+
+  useEffect(() => {
+    if (!templatePreview) return undefined
+    const cancel = event => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setTrial(null)
+    }
+    document.addEventListener('keydown', cancel)
+    return () => document.removeEventListener('keydown', cancel)
+  }, [templatePreview])
+
   const editorViewport = useMobileEditorViewport(mobilePanelOpen)
   const [wordPopupOpenCount, setWordPopupOpenCount] = useState(0);
   // Try floating again next time (the window may have been widened).
@@ -348,6 +365,7 @@ export default function Dashboard() {
   // session or account, so no selection, playback or undo history leaks across.
   const resetEditorUi = useCallback(() => {
     documentOperations.cancelAll()
+    setTrial(null)
     setIsTranslatingCaptions(false)
     setIsUploading(false)
     setIsGenerating(false)
@@ -1114,8 +1132,7 @@ export default function Dashboard() {
     setCaptions(prev => clearPopupWordStyle(prev, wordPopup));
   };
 
-  const handleApplyTemplate = useCallback(async (templateStyle, { customize = false } = {}) => {
-    const operation = documentOperations.start('apply-template')
+  const prepareTemplate = useCallback((templateStyle) => {
     const application = buildTemplateApplication({
       templateStyle,
       captionStyle,
@@ -1130,6 +1147,26 @@ export default function Dashboard() {
       const weights = application.templateSnapshot ? [300, 400, 500, 600, 700, 800, 900] : [400, Number(application.style.font_weight)];
       loadGoogleFont(application.style.font_family, weights).catch(() => {});
     }
+    if (!application.templateSnapshot) return application
+    const frameRect = typeof document !== 'undefined' ? document.querySelector('.lekha-video-frame')?.getBoundingClientRect() : null;
+    const directorOptions = {
+      waveformData,
+      duration,
+      captionStyle: application.style,
+      frame: { width: 360, height: frameRect?.width ? (360 * frameRect.height) / frameRect.width : 640 },
+    };
+    const directed = autoLayoutCaptions(application.captions, directorOptions).captions;
+    return { ...application, captions: directed, directorOptions }
+  }, [activeCaptionLanguage, captionStyle, captions, duration, waveformData])
+
+  const previewTemplate = (templateStyle) => {
+    const { style, captions: previewCaptions } = prepareTemplate(templateStyle)
+    setTrial({ tab: activeTab, templateStyle, style, captions: previewCaptions })
+  }
+
+  const handleApplyTemplate = useCallback(async (templateStyle, { customize = false } = {}) => {
+    const operation = documentOperations.start('apply-template')
+    const application = prepareTemplate(templateStyle)
     if (application.templateSnapshot) {
       const recent = getTemplateRecentEntry(application.templateSnapshot);
       recordRecentTemplate(recent.kind, recent.id);
@@ -1155,14 +1192,7 @@ export default function Dashboard() {
     // Captions whose look the user set keep it. The AI reading of the script
     // refines this when it arrives; without it (signed out, offline, quota)
     // the rules decide alone.
-    const frameRect = typeof document !== 'undefined' ? document.querySelector('.lekha-video-frame')?.getBoundingClientRect() : null;
-    const directorOptions = {
-      waveformData,
-      duration,
-      captionStyle: application.style,
-      frame: { width: 360, height: frameRect?.width ? (360 * frameRect.height) / frameRect.width : 640 },
-    };
-    const directed = autoLayoutCaptions(application.captions, directorOptions).captions;
+    const { captions: directed, directorOptions } = application
     pushHistory(directed, application.style);
     const pending = captionsNeedingEmotion(directed);
     if (!pending.length) { operation.finish(); return }
@@ -1182,7 +1212,7 @@ export default function Dashboard() {
     } catch {
       // The rules-only layout already applied stays.
     } finally { operation.finish() }
-  }, [activeCaptionLanguage, analyzeCaptionEmotions, captionStyle, captions, documentOperations, duration, isDesktopLayout, pushHistory, setCaptions, waveformData]);
+  }, [analyzeCaptionEmotions, documentOperations, isDesktopLayout, prepareTemplate, pushHistory, setCaptions]);
 
   // Reset returns to the project as it was opened or generated.
   const handleRefresh = () => {
@@ -1301,8 +1331,9 @@ export default function Dashboard() {
       return (
         <Suspense fallback={<PanelLoadingFallback label="Loading templates" />}>
           <SidebarTemplateGallery20
-            currentStyle={captionStyle}
-            onApplyTemplate={handleApplyTemplate}
+            currentStyle={templatePreview?.style || captionStyle}
+            comparing={!!templatePreview}
+            onApplyTemplate={templatePreview ? previewTemplate : handleApplyTemplate}
             onBack={() => setActiveTab('captions')}
           />
         </Suspense>
@@ -1400,7 +1431,8 @@ export default function Dashboard() {
         captions={captions}
         setCaptions={updateCaptions}
         setCaptionsRaw={setCaptions}
-        onApplyTemplate={handleApplyTemplate}
+        templatePreviewStyle={templatePreview?.style}
+        onApplyTemplate={templatePreview ? previewTemplate : handleApplyTemplate}
       />
     </Suspense>
     </div>
@@ -1480,23 +1512,35 @@ export default function Dashboard() {
 
   return (
     <div ref={editorViewport} data-editing-mobile={mobilePanelOpen || undefined} className="h-[100dvh] max-h-[100dvh] bg-[#050505] flex flex-col overflow-hidden text-white">
-      <DashboardHeader
-        onUploadClick={handleUploadModalOpen}
-        onExportClick={handleExportClick}
-        onSaveClick={handleSave}
-        isSaving={isSaving}
-        saveSuccess={saveSuccess}
-        hasVideo={!!videoUrl || captions.length > 0}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        onRefresh={handleRefresh}
-        user={currentUser}
-        userData={userData}
-        onLogin={() => navigate('/login')}
-        onUpgradeClick={() => setIsPricingModalOpen(true)}
-      />
+      {templatePreview ? (
+        <TemplatePreviewHeader
+          preview={templatePreview}
+          onOriginalChange={original => setTrial({ ...templatePreview, original })}
+          onCancel={() => setTrial(null)}
+          onApply={() => {
+            setTrial(null)
+            handleApplyTemplate(templatePreview.templateStyle)
+          }}
+        />
+      ) : (
+        <DashboardHeader
+          onUploadClick={handleUploadModalOpen}
+          onExportClick={handleExportClick}
+          onSaveClick={handleSave}
+          isSaving={isSaving}
+          saveSuccess={saveSuccess}
+          hasVideo={!!videoUrl || captions.length > 0}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onRefresh={handleRefresh}
+          user={currentUser}
+          userData={userData}
+          onLogin={() => navigate('/login')}
+          onUpgradeClick={() => setIsPricingModalOpen(true)}
+        />
+      )}
 
       <div data-editor-notices className="contents">
         <EditorNotices
@@ -1610,11 +1654,12 @@ export default function Dashboard() {
                       seekSignal={seekSignal}
                       isPlaying={isPlaying}
                       setIsPlaying={setIsPlaying}
-                      captions={captions}
+                      templatePreviewOnly={!!templatePreview}
+                      captions={previewFrame?.captions || captions}
                       waveformData={waveformData}
                       setCaptions={updateCaptions}
                       setCaptionsRaw={setCaptions}
-                      captionStyle={captionStyle}
+                      captionStyle={previewFrame?.style || captionStyle}
                       setCaptionStyle={updateCaptionStyle}
                       setCaptionStyleRaw={setCaptionStyle}
                       addToHistory={addToHistory}
@@ -1691,6 +1736,8 @@ export default function Dashboard() {
                 activeTab={activeTab}
                 tabs={mobileTabs}
                 setActiveTab={setActiveTab}
+                templatePreview={templatePreview}
+                onPreviewMore={() => setTrial({ tab: activeTab })}
                 renderEditorPanel={renderEditorPanel}
                 renderStylePanel={renderStylePanel}
                 renderTimelinePanel={renderTimelinePanel}

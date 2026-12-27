@@ -1230,6 +1230,7 @@ function TemplateCardButton({
   isFavorite,
   onToggleFavorite,
   onApplyTemplate,
+  comparing,
   onUpdateTemplate,
   currentStyle,
 }) {
@@ -1247,7 +1248,7 @@ function TemplateCardButton({
   };
 
   return (
-    <div className={`advanced-template-card-shell${isActive ? ' is-applied-template' : ''}`}>
+    <div className={`advanced-template-card-shell${isActive && !comparing ? ' is-applied-template' : ''}`}>
       <button
         type="button"
         title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
@@ -1312,7 +1313,7 @@ function TemplateCardButton({
           </div>
         </div>
       </div>
-      {isActive && (
+      {isActive && !comparing && (
         <SidebarTemplateColorControls
           currentStyle={currentStyle}
           activeTemplate={template}
@@ -1408,7 +1409,7 @@ function SidebarTemplateColorControls({ currentStyle, activeTemplate, onApplyTem
   );
 }
 
-export default function SidebarTemplateGallery20({ currentStyle, onApplyTemplate, onBack }) {
+export default function SidebarTemplateGallery20({ currentStyle, onApplyTemplate, onBack, comparing = false }) {
   const activeTemplateId = currentStyle?.template_20_id || '';
   const [templateSearchQuery, setTemplateSearchQuery] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -1513,6 +1514,7 @@ export default function SidebarTemplateGallery20({ currentStyle, onApplyTemplate
                   isFavorite={templateIsFavorite}
                   onToggleFavorite={() => toggleFavorite('sidebar-template', template.id)}
                   onApplyTemplate={applyTemplate}
+                  comparing={comparing}
                   onUpdateTemplate={onApplyTemplate}
                   currentStyle={currentStyle}
                 />
