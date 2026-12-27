@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Clock3, Maximize2, Pause, PencilLine, Play, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Check, ChevronDown, Clock3, Eye, Maximize2, Pause, PencilLine, Play, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { motion, useDragControls, useReducedMotion } from 'framer-motion'
 import { Slider } from '@/components/ui/slider'
 import EditorGuide from './EditorGuide'
@@ -21,6 +21,35 @@ const centerInScroller = (scroller, node) => {
   scroller.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
 }
 
+export function TemplatePreviewHeader({ preview, onOriginalChange, onCancel, onApply }) {
+  const hasChoice = !!preview.templateStyle
+  return (
+    <header data-editor-panel="true" className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-white/10 bg-[#0a0a0a] px-2 text-xs font-semibold">
+      <button type="button" onClick={onCancel} className="h-11 px-2 text-slate-200">Cancel</button>
+      <div role="group" aria-label="Compare template" className="flex rounded-full bg-white/10 p-0.5">
+        {['Original', 'Preview'].map(label => {
+          const original = label === 'Original'
+          const active = original === (!hasChoice || !!preview.original)
+          return (
+            <button
+              type="button"
+              key={label}
+              disabled={!hasChoice}
+              aria-pressed={active}
+              onClick={() => onOriginalChange(original)}
+              className={`h-9 rounded-full px-3 ${active ? 'bg-white text-black' : 'text-slate-300'}`}
+            >
+              {label}
+            </button>
+          )
+        })}
+      </div>
+      <button type="button" onClick={onApply} disabled={!hasChoice || preview.original}
+        className="h-9 rounded-full bg-[#F5A623] px-3 font-bold text-black disabled:opacity-40">Apply</button>
+    </header>
+  )
+}
+
 // Phone/tablet editor chrome below the preview, modelled on Canva's mobile
 // editor: the canvas is the hero, a slide-up sheet holds the active tool, and
 // the bottom toolbar is contextual — global tools by default, caption tools
@@ -35,6 +64,8 @@ export default function MobileDashboardDock({
   renderEditorPanel,
   renderStylePanel,
   renderTimelinePanel,
+  templatePreview,
+  onPreviewMore,
   captions,
   currentTime,
   duration,
@@ -49,7 +80,8 @@ export default function MobileDashboardDock({
   onCloseWordEditor,
 }) {
   const [scrubTime, setScrubTime] = useState(null)
-  const [styleTemplates, setStyleTemplates] = useState(false)
+  const [styleTemplates, setStyleTemplates] = useState(activeTab === 'style' && !!templatePreview)
+  const inGallery = activeTab === 'templates' || (activeTab === 'style' && styleTemplates)
   const sheetDragControls = useDragControls()
   const reduceMotion = useReducedMotion()
   // Seek bar drags show the frame under the finger (one seek in flight at a
@@ -232,6 +264,7 @@ export default function MobileDashboardDock({
         <div data-mobile-inspector className="relative min-h-0 overflow-hidden">
           <motion.section
             id="mobile-tool-panel"
+            data-comparing={templatePreview ? true : undefined}
             aria-label={`${activeToolLabel} tools`}
             initial={reduceMotion ? false : { y: 16, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -252,7 +285,11 @@ export default function MobileDashboardDock({
               onPointerDown={(event) => sheetDragControls.start(event)}
               className="relative flex h-11 shrink-0 touch-none select-none items-center justify-between pl-4 pr-2"
             >
-              {activeTab === 'style' ? (
+              {templatePreview ? (
+                <span role="status" className="min-w-0 truncate text-sm font-semibold text-white">
+                  {templatePreview.templateStyle ? (templatePreview.style.template_name || 'None') : 'Tap a template to preview'}
+                </span>
+              ) : activeTab === 'style' ? (
                 <div data-style-panel="true" className="flex gap-3" onPointerDown={event => event.stopPropagation()}>
                   {[activeToolLabel, 'Templates'].map((label, index) => (
                     <button
@@ -267,13 +304,25 @@ export default function MobileDashboardDock({
                   ))}
                 </div>
               ) : <span className="text-sm font-semibold text-white">{activeToolLabel}</span>}
-              <div className="absolute h-1 w-10 -translate-x-1/2 rounded-full bg-white/25" style={{ left: activeTab === 'style' ? '62%' : '50%' }} aria-hidden="true" />
+              {inGallery && !templatePreview && (
+                <button
+                  type="button"
+                  onPointerDown={event => event.stopPropagation()}
+                  onClick={onPreviewMore}
+                  className="ml-auto flex h-11 shrink-0 items-center text-xs font-semibold text-[#F5A623]"
+                >
+                  <span className="flex items-center gap-1 rounded-full bg-[#F5A623]/10 px-2 py-2">
+                    <Eye className="h-4 w-4" /> Preview more
+                  </span>
+                </button>
+              )}
+              {!inGallery && <div className="absolute h-1 w-10 -translate-x-1/2 rounded-full bg-white/25" style={{ left: activeTab === 'style' ? '62%' : '50%' }} aria-hidden="true" />}
               <button
                 type="button"
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={() => setIsSheetOpen(false)}
                 aria-label="Close panel"
-                className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full text-slate-200 active:bg-white/10"
+                className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-slate-200 active:bg-white/10"
               >
                 <ChevronDown className="h-5 w-5" />
               </button>

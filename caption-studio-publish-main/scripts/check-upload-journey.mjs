@@ -30,7 +30,7 @@ await server.listen()
 const browser = await puppeteer.launch({ headless: true, args: process.env.CI ? ['--no-sandbox'] : [] })
 const workDir = await mkdtemp(join(tmpdir(), 'lekha-upload-journey-'))
 const page = await browser.newPage()
-await page.setViewport({ width: 1440, height: 1100 })
+await page.setViewport({ width: 1440, height: 1100, hasTouch: true })
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
 
@@ -136,7 +136,7 @@ try {
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('captionEditorState') || '{}').videoUrl || ''), `/api/media/upload/${fileId}?token=t`, 'saved drafts keep the storage link, not the device-only link')
 
   // Exercise the actual uploaded video and real editor panels at phone size.
-  await page.setViewport({ width: 390, height: 844 })
+  await page.setViewport({ width: 390, height: 844, hasTouch: true })
   await page.waitForSelector('[data-mobile-dock]')
   await page.evaluate(() => document.querySelector('button[aria-label="Skip guide"]')?.click())
   const frameBox = () => page.$eval('.lekha-video-frame', el => {
@@ -224,15 +224,68 @@ try {
   await settled()
   assert.deepEqual(await frameBox(), before, 'Style gallery also restores the preview')
 
-  await page.setViewport({ width: 320, height: 568 })
+  const savedLook = () => page.evaluate(() => {
+    const draft = JSON.parse(localStorage.getItem('captionEditorState'))
+    return { captions: draft.captions, style: draft.captionStyle }
+  })
+  const appliedId = () => page.evaluate(() => document.querySelector('.lekha-video-frame [data-applied-template-id]')?.dataset.appliedTemplateId || '')
+  for (const [width, height] of [[390, 844], [320, 568], [667, 375]]) {
+    await page.setViewport({ width, height, hasTouch: true })
+    for (const gallery of ['Templates', 'Style']) {
+      await openTab(gallery)
+      if (gallery === 'Style') await textClick('Templates')
+      await page.waitForSelector(card)
+      const baseline = await savedLook()
+      const baselineCanvas = await appliedId()
+      const requestsBefore = called('/api/caption-emotions').length
+      await textClick('Preview more')
+      const selector = gallery === 'Style' ? advanced : card
+      const choices = await page.evaluate(selector => [...document.querySelectorAll(selector)].slice(0, 2).map(node => node.dataset.templateCardId), selector)
+      let chosen
+      for (const id of choices) {
+        chosen = id
+        const target = selector + '[data-template-card-id="' + id + '"]'
+        await page.tap(target)
+        await page.waitForFunction(selector => document.querySelector(selector)?.getAttribute('aria-pressed') === 'true', {}, target)
+        await checkPreview(width + ' ' + gallery + ' comparison')
+        assert.deepEqual(await savedLook(), baseline, 'Trying a look never changes the draft')
+        if (gallery === 'Templates') assert.equal(await appliedId(), id, 'Video paints the selected trial')
+      }
+      await textClick('Original')
+      assert.equal(await appliedId(), baselineCanvas, 'Original shows the unchanged project')
+      await page.waitForFunction(() => [...document.querySelectorAll('header button')].find(button => button.textContent === 'Apply')?.disabled)
+      await textClick('Preview')
+      if (gallery === 'Templates') assert.equal(await appliedId(), chosen)
+      await new Promise(done => setTimeout(done, 2800))
+      assert.deepEqual(await savedLook(), baseline, 'Trial remains outside autosave')
+      assert.equal(called('/api/caption-emotions').length, requestsBefore, 'Comparisons do not request analysis')
+      await textClick('Cancel')
+      assert.deepEqual(await savedLook(), baseline, 'Cancel restores all words and styles')
+      assert.equal(await appliedId(), baselineCanvas)
+      await textClick('Preview more')
+      await page.tap(selector + '[data-template-card-id="' + chosen + '"]')
+      await textClick('Apply')
+      await page.waitForSelector('#mobile-tool-panel', { hidden: true })
+      const field = gallery === 'Style' ? 'template_id' : 'template_20_id'
+      await page.waitForFunction((field, id) => JSON.parse(localStorage.getItem('captionEditorState')).captionStyle[field] === id, {}, field, chosen)
+      await page.tap('button[aria-label="Undo"]')
+      await page.waitForFunction(style => {
+        const current = JSON.parse(localStorage.getItem('captionEditorState')).captionStyle
+        return current.template_id === style.template_id && current.template_20_id === style.template_20_id
+      }, {}, baseline.style)
+      assert.deepEqual(await savedLook(), baseline, 'A single undo reverses the chosen look')
+    }
+  }
+
+  await page.setViewport({ width: 320, height: 568, hasTouch: true })
   await openTab('Templates')
   await checkPreview('Small phone')
-  await page.setViewport({ width: 667, height: 375 })
+  await page.setViewport({ width: 667, height: 375, hasTouch: true })
   await settled()
   await checkPreview('Rotated phone')
   await page.click('[aria-label="Close panel"]')
   await page.waitForSelector('#mobile-tool-panel', { hidden: true })
-  await page.setViewport({ width: 1440, height: 1100 })
+  await page.setViewport({ width: 1440, height: 1100, hasTouch: true })
   await page.waitForSelector('[data-mobile-dock]', { hidden: true })
 
   // A replacement must not attach its media to the previous account project
@@ -326,7 +379,7 @@ try {
   refuseInit = false
 
   assert.deepEqual(errors, [])
-  console.log('Local upload journey passed: upload reuse, mobile preview, playback, seeking, both template galleries, project isolation, abandoned-upload deletion and early plan refusal.')
+  console.log('Local upload journey passed: upload reuse, mobile preview, playback, seeking, both template galleries, temporary comparisons, original/cancel/apply and undo, project isolation, abandoned-upload deletion and early plan refusal.')
 } catch (error) {
   console.error('Upload journey diagnostics:', errors, calls.map((call) => `${call.method} ${call.path}`).slice(-30), await page.evaluate(() => document.body.innerText.slice(0, 2500)))
   throw error

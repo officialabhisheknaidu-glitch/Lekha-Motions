@@ -170,3 +170,17 @@
 [data-keyboard] [data-mobile-inspector] :is(input, textarea) {
   scroll-margin-block: 6px;
 }
+
+/* Comparing looks should never expand a card and move its neighbours. */
+[data-comparing] .template-customization-panel {
+  display: none;
+}
+
+[data-comparing] .advanced-template-card-shell.is-active {
+  border: 0;
+}
+
+[data-comparing] .advanced-template-card-shell.is-active .advanced-template-card {
+  border-radius: 8px;
+  border-color: #f5a623;
+}
