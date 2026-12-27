@@ -285,7 +285,7 @@ try {
   await checkPreview('Rotated phone')
   await page.click('[aria-label="Close panel"]')
   await page.waitForSelector('#mobile-tool-panel', { hidden: true })
-  await page.setViewport({ width: 1440, height: 1100 })
+  await page.setViewport({ width: 1440, height: 1100, hasTouch: true })
   await page.waitForSelector('[data-mobile-dock]', { hidden: true })
 
   // A replacement must not attach its media to the previous account project
