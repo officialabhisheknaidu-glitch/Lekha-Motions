@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Clock3, Maximize2, Pause, PencilLine, Play, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { motion, useDragControls, useReducedMotion } from 'framer-motion'
 import { Slider } from '@/components/ui/slider'
+import EditorGuide from './EditorGuide'
+import './mobileEditor.css'
 import { createLiveScrubber } from './liveScrub'
 
 const formatClock = (seconds) => {
@@ -47,6 +49,7 @@ export default function MobileDashboardDock({
   onCloseWordEditor,
 }) {
   const [scrubTime, setScrubTime] = useState(null)
+  const [styleTemplates, setStyleTemplates] = useState(false)
   const sheetDragControls = useDragControls()
   const reduceMotion = useReducedMotion()
   // Seek bar drags show the frame under the finger (one seek in flight at a
@@ -95,17 +98,24 @@ export default function MobileDashboardDock({
   }
 
   const openTool = (id) => {
+    setStyleTemplates(false)
     if (wordEditor) onCloseWordEditor()
     if (!wordEditor && isSheetOpen && activeTab === id) {
       setIsSheetOpen(false)
       return
+    }
+    if (id === 'captions' && selectedItem) {
+      setIsPlaying(false)
+      if (currentTime < selectedItem.start_time || currentTime >= selectedItem.end_time) {
+        onSeek(Number(selectedItem.start_time || 0))
+      }
     }
     setActiveTab(id)
     setIsSheetOpen(true)
   }
 
   const renderSheetBody = () => {
-    if (activeTab === 'style') return renderStylePanel()
+    if (activeTab === 'style') return renderStylePanel(styleTemplates ? 'templates' : 'style')
     if (activeTab === 'timeline') {
       return (
         <div className="h-full overflow-hidden rounded-[18px]">
@@ -123,7 +133,7 @@ export default function MobileDashboardDock({
   return (
     <div data-mobile-dock="true" className="relative lg:hidden shrink-0 flex flex-col bg-[#050505]">
       {/* Transport */}
-      <div className="flex min-w-0 items-center gap-2 px-3 py-1">
+      <div data-transport className="flex min-w-0 items-center gap-2 px-2">
         <button
           type="button"
           onClick={() => setIsPlaying(!isPlaying)}
@@ -156,10 +166,10 @@ export default function MobileDashboardDock({
             if (resumeAfterScrubRef.current) setIsPlaying(true)
             resumeAfterScrubRef.current = false
           }}
-          className="min-w-0 flex-1 py-5"
+          className="min-w-0 flex-1 py-5 mx-2"
           trackClassName="h-1 bg-white/15"
           rangeClassName="h-1 bg-[#F5A623]"
-          thumbClassName="h-5 w-5"
+          thumbClassName="h-5 w-5 bg-[#F5A623] border-black shadow-none"
         />
         <span className="w-9 shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
           {formatClock(duration)}
@@ -174,6 +184,8 @@ export default function MobileDashboardDock({
         </button>
       </div>
 
+      <EditorGuide inDock active={showCaptionStrip && !selectedItem} />
+
       {/* Recover this space for the preview while editing. */}
       {showCaptionStrip && (
         <div
@@ -186,9 +198,11 @@ export default function MobileDashboardDock({
             return (
               <button
                 key={caption.id}
+                aria-pressed={isSelected}
                 ref={(node) => { chipRefs.current[caption.id] = node }}
                 type="button"
                 onClick={() => {
+                  setIsPlaying(false)
                   onSeek(Number(caption.start_time || 0))
                   onSelectCaption(caption.id)
                 }}
@@ -209,13 +223,13 @@ export default function MobileDashboardDock({
 
       {/* Both editors occupy the same grid slot, outside the preview. */}
       {wordEditor && (
-        <section data-mobile-inspector aria-label="Word editor" className="min-h-0 overflow-y-auto overscroll-contain">
+        <section data-mobile-inspector aria-label="Word editor" className="relative min-h-0 overflow-hidden">
           {wordEditor}
         </section>
       )}
 
       {showTool && (
-        <div data-mobile-inspector className="min-h-0 overflow-hidden">
+        <div data-mobile-inspector className="relative min-h-0 overflow-hidden">
           <motion.section
             id="mobile-tool-panel"
             aria-label={`${activeToolLabel} tools`}
@@ -238,8 +252,22 @@ export default function MobileDashboardDock({
               onPointerDown={(event) => sheetDragControls.start(event)}
               className="relative flex h-11 shrink-0 touch-none select-none items-center justify-between pl-4 pr-2"
             >
-              <span className="text-[13px] font-bold text-white">{activeToolLabel}</span>
-              <div className="absolute left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/25" aria-hidden="true" />
+              {activeTab === 'style' ? (
+                <div data-style-panel="true" className="flex gap-3" onPointerDown={event => event.stopPropagation()}>
+                  {[activeToolLabel, 'Templates'].map((label, index) => (
+                    <button
+                      key={label}
+                      type="button"
+                      className={`h-11 text-[13px] font-semibold ${styleTemplates === (index === 1) ? 'text-[#F5A623]' : 'text-slate-400'}`}
+                      aria-pressed={styleTemplates === (index === 1)}
+                      onClick={() => setStyleTemplates(index === 1)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : <span className="text-sm font-semibold text-white">{activeToolLabel}</span>}
+              <div className="absolute h-1 w-10 -translate-x-1/2 rounded-full bg-white/25" style={{ left: activeTab === 'style' ? '62%' : '50%' }} aria-hidden="true" />
               <button
                 type="button"
                 onPointerDown={(event) => event.stopPropagation()}
@@ -270,10 +298,10 @@ export default function MobileDashboardDock({
             type="button"
             onClick={clearSelection}
             aria-label="Deselect caption"
-            className="flex min-w-0 touch-manipulation flex-col items-center gap-1 border-r border-white/10 pt-2.5 pb-2 text-[#F5A623]"
+            className="flex min-w-0 touch-manipulation flex-col items-center gap-1 border-r border-white/10 py-2 text-[#F5A623]"
           >
             <span className="flex h-7 w-9 items-center justify-center rounded-full bg-[#F5A623]/15">
-              <Check className="h-[18px] w-[18px]" />
+              <Check className="h-5 w-5" />
             </span>
             <span className="w-full truncate text-center text-[10px] font-semibold leading-none tracking-tight">Done</span>
           </button>
@@ -288,12 +316,12 @@ export default function MobileDashboardDock({
               onClick={() => openTool(tab.id)}
               aria-expanded={active}
               aria-controls={active ? 'mobile-tool-panel' : undefined}
-              className={`flex min-w-0 touch-manipulation flex-col items-center gap-1 pt-2.5 pb-2 transition-colors ${
-                active ? 'text-[#F5A623]' : 'text-slate-400 active:text-white'
+              className={`flex min-w-0 touch-manipulation flex-col items-center gap-1 py-2 transition-colors ${
+                active ? 'text-[#F5A623]' : 'text-slate-300 active:text-white'
               }`}
             >
               <span className={`flex h-7 w-9 items-center justify-center rounded-full transition-colors ${active ? 'bg-[#F5A623]/15' : ''}`}>
-                <Icon className="h-[18px] w-[18px]" />
+                <Icon className="h-5 w-5" />
               </span>
               <span className="w-full truncate text-center text-[10px] font-semibold leading-none tracking-tight">{tab.label}</span>
             </button>

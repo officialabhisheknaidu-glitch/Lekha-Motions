@@ -5,6 +5,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import SidebarNav from '@/components/dashboard/SidebarNav';
+import { useMobileEditorViewport } from '@/components/dashboard/useMobileEditorViewport'
 import MobileDashboardDock from '@/components/dashboard/MobileDashboardDock';
 import EditorNotices from '@/components/dashboard/EditorNotices';
 import EditorStatusBanners from '@/components/dashboard/EditorStatusBanners';
@@ -277,6 +278,7 @@ export default function Dashboard() {
   // Floating Word Popup state
   const [wordPopup, setWordPopup] = useState(null);
   const mobilePanelOpen = !isDesktopLayout && !isVideoFullscreen && (isMobileSheetOpen || !!wordPopup)
+  const editorViewport = useMobileEditorViewport(mobilePanelOpen)
   const [wordPopupOpenCount, setWordPopupOpenCount] = useState(0);
   // Try floating again next time (the window may have been widened).
   useEffect(() => {
@@ -920,6 +922,8 @@ export default function Dashboard() {
     setSeekSignal({ time: Number(time) || 0 });
   }, []);
 
+  const pauseForTextEdit = useCallback(() => setIsPlaying(false), [])
+
   const handlePlayCaption = useCallback((caption) => {
     const startTime = Number(caption?.start_time || 0);
     handleSeek(startTime);
@@ -1251,6 +1255,7 @@ export default function Dashboard() {
         <Suspense fallback={<PanelLoadingFallback label="Loading captions" />}>
           <CaptionEditor
             inDock={!isDesktopLayout}
+            onPause={pauseForTextEdit}
             captions={captions}
             duration={duration}
             setCaptions={updateCaptions}
@@ -1279,7 +1284,13 @@ export default function Dashboard() {
             duration={duration}
             setCaptions={updateCaptions}
             currentTime={currentTime}
-            setSelectedCaptionId={setSelectedCaptionId}
+            setSelectedCaptionId={(id) => {
+              setSelectedCaptionId(id)
+              if (!isDesktopLayout) {
+                pauseForTextEdit()
+                setActiveTab('captions')
+              }
+            }}
             captionStyle={captionStyle}
           />
         </Suspense>
@@ -1376,10 +1387,11 @@ export default function Dashboard() {
     </Suspense>
   );
 
-  const renderStylePanel = () => (
+  const renderStylePanel = (mobilePanelTab) => (
     <div data-style-panel="true" className="contents">
     <Suspense fallback={<PanelLoadingFallback label="Loading style tools" />}>
       <StyleControls
+        mobilePanelTab={mobilePanelTab}
         captionStyle={captionStyle}
         setCaptionStyle={updateCaptionStyle}
         setCaptionStyleRaw={setCaptionStyle}
@@ -1467,7 +1479,7 @@ export default function Dashboard() {
   }, [lowCreditTopUpOffer, userData?.credits_remaining])
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] bg-[#050505] flex flex-col overflow-hidden text-white">
+    <div ref={editorViewport} data-editing-mobile={mobilePanelOpen || undefined} className="h-[100dvh] max-h-[100dvh] bg-[#050505] flex flex-col overflow-hidden text-white">
       <DashboardHeader
         onUploadClick={handleUploadModalOpen}
         onExportClick={handleExportClick}
@@ -1486,27 +1498,29 @@ export default function Dashboard() {
         onUpgradeClick={() => setIsPricingModalOpen(true)}
       />
 
-      <EditorNotices
-        saveConflict={showCloudSaveConflictNotice}
-        saveMessage={cloudSaveMessage}
-        translationNotice={translationNotice}
-        onDismissTranslation={() => setTranslationNotice('')}
-        lowCreditOffer={showLowCreditNotice ? lowCreditTopUpNotice : null}
-        onTopUp={() => setIsPricingModalOpen(true)}
-        showCaptionRetry={Boolean(showCaptionRetryNotice && fileId && captions.length === 0)}
-        onRetryCaptions={handleRetryTranscription}
-        retryDisabled={isGenerating}
-        onDownloadDraft={captions.length > 0 ? () => downloadDraft(snapshotEditorState()) : null}
-      />
-      <EditorStatusBanners
-        sourceId={fileId || projectId}
-        sourceUnavailable={sourceUnavailable || (!videoUrl && captions.length > 0)}
-        isRelinking={isRelinking}
-        onRelinkSource={relinkSource}
-        brandKitSyncStatus={currentUser ? editorPreferenceSyncStatus : ''}
-        onRetryBrandKitSync={retryPreferenceSync}
-        onReloadBrandKits={reloadCloudPreferences}
-      />
+      <div data-editor-notices className="contents">
+        <EditorNotices
+          saveConflict={showCloudSaveConflictNotice}
+          saveMessage={cloudSaveMessage}
+          translationNotice={translationNotice}
+          onDismissTranslation={() => setTranslationNotice('')}
+          lowCreditOffer={showLowCreditNotice ? lowCreditTopUpNotice : null}
+          onTopUp={() => setIsPricingModalOpen(true)}
+          showCaptionRetry={Boolean(showCaptionRetryNotice && fileId && captions.length === 0)}
+          onRetryCaptions={handleRetryTranscription}
+          retryDisabled={isGenerating}
+          onDownloadDraft={captions.length > 0 ? () => downloadDraft(snapshotEditorState()) : null}
+        />
+        <EditorStatusBanners
+          sourceId={fileId || projectId}
+          sourceUnavailable={sourceUnavailable || (!videoUrl && captions.length > 0)}
+          isRelinking={isRelinking}
+          onRelinkSource={relinkSource}
+          brandKitSyncStatus={currentUser ? editorPreferenceSyncStatus : ''}
+          onRetryBrandKitSync={retryPreferenceSync}
+          onReloadBrandKits={reloadCloudPreferences}
+        />
+      </div>
       {/* Main content */}
       <div className="flex-1 overflow-hidden lekha-editor-shell">
         {isGenerating ? (
@@ -1701,7 +1715,7 @@ export default function Dashboard() {
         )}
       </div>
 
-      <EditorGuide active={captions.length > 0 && !isGenerating && !isVideoFullscreen} />
+      <EditorGuide active={isDesktopLayout && captions.length > 0 && !isGenerating && !isVideoFullscreen} />
 
       {/* Modals */}
       {isUploadModalOpen && (

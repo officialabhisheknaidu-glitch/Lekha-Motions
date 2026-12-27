@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -11,8 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { FixedSizeList as List } from 'react-window';
+import EditorFontPicker from './EditorFontPicker'
 import { detectScript, scriptFontMap, loadGoogleFont } from './fontUtils';
 import AdvancedTemplateLibrary from './AdvancedTemplateLibrary';
 import { apiRequest } from '@/lib/apiClient';
@@ -23,51 +21,9 @@ import {
   AlignRight,
   Plus,
   RotateCcw,
-  Search,
-  Check,
-  ChevronDown,
   Sparkles
 } from 'lucide-react';
 
-const FontRow = React.memo(({ data, index, style }) => {
-  const font = data.items[index];
-  const isSelected = font ? data.selectedValue === font.value : false;
-
-  React.useEffect(() => {
-    // Only load standard weight for dropdown previews to save bandwidth
-    if (font?.value && font.value !== '___CUSTOM___' && !font.isHeader) {
-      loadGoogleFont(font.value, [400]).catch(() => { });
-    }
-  }, [font?.value, font?.isHeader]);
-
-  if (!font) return null;
-
-  if (font.isHeader) {
-    return (
-      <div style={style} className="flex items-end pb-2 px-3 bg-black/20 pt-4 pointer-events-none">
-        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">{font.label}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={style}
-      className={`flex items-center px-3 cursor-pointer transition-colors hover:bg-white/10 ${isSelected ? 'bg-white/10 text-white font-medium' : 'text-white'}`}
-      onClick={(e) => {
-        // Stop popover from instantly closing if it misfires
-        e.stopPropagation();
-        data.onSelect(font.value);
-      }}
-    >
-      <span style={{ fontFamily: font.value, fontSize: '15px' }} className="truncate flex-1">
-        {font.label}
-      </span>
-      {isSelected && <Check className="ml-1 h-4 w-4 shrink-0 text-white" />}
-    </div>
-  );
-});
-FontRow.displayName = 'FontRow';
 
 const scriptLabels = {
   devanagari: 'Hindi / Marathi',
@@ -104,6 +60,7 @@ const presetGradients = [
 ];
 
 function StyleControls({
+  mobilePanelTab,
   captionStyle,
   setCaptionStyle,
   setCaptionStyleRaw,
@@ -121,7 +78,6 @@ function StyleControls({
     (scriptFontMap.latin).map(f => ({ value: f.name, label: f.name }))
   );
 
-  const [customFontInput, setCustomFontInput] = useState('');
 
   const [googleFontsList, setGoogleFontsList] = useState([]);
 
@@ -170,12 +126,13 @@ function StyleControls({
   const [customHighlightColor2, setCustomHighlightColor2] = useState('#f5576c');
   const [showTextGradient, setShowTextGradient] = useState(false);
   const [showHighlightGradient, setShowHighlightGradient] = useState(false);
-  const [showTextSolid, setShowTextSolid] = useState(false);
+  const [showTextSolid, setShowTextSolid] = useState(!!mobilePanelTab);
   const [showHighlightSolid, setShowHighlightSolid] = useState(false);
   const showBackgroundControls = false;
-  const [fontPopoverOpen, setFontPopoverOpen] = useState(false)
   const [effectsOpen, setEffectsOpen] = useState(false)
-  const [activePanelTab, setActivePanelTab] = useState('style')
+  const [panel, setPanel] = useState(null)
+  const [desktopTab, setActivePanelTab] = useState('style')
+  const activePanelTab = mobilePanelTab || desktopTab
   // Phones and tablets show one style section at a time behind a chip row
   // (Canva-style); desktop keeps the full scrolling inspector.
   const [mobileStyleSection, setMobileStyleSection] = useState('text')
@@ -190,7 +147,7 @@ function StyleControls({
     ? mobileStyleSection
     : 'text'
   const mobileSectionClass = (id) => (
-    activeMobileStyleSection === id ? 'max-lg:!border-t-0 max-lg:!pt-0' : 'max-lg:hidden'
+    activeMobileStyleSection === id ? 'mobile-section max-lg:!border-t-0 max-lg:!pt-0' : 'max-lg:hidden'
   )
 
   // Slider drags record history once on pointer-down. A slider moved with the
@@ -436,6 +393,11 @@ function StyleControls({
     return captionStyle[key] ?? defaultValue;
   };
 
+  const menuBounds = panel ? {
+    collisionBoundary: panel,
+    style: { maxHeight: 'var(--radix-select-content-available-height)' },
+  } : {}
+
   const panelTabs = [
     { id: 'style', label: 'Style' },
     { id: 'templates', label: 'Templates' },
@@ -449,10 +411,11 @@ function StyleControls({
 
   return (
     <div
+      ref={mobilePanelTab ? setPanel : undefined}
       className="h-full flex flex-col overflow-hidden rounded-[18px] lekha-panel lekha-inspector"
       onPointerDownCapture={() => { pointerGestureRef.current = true }}
     >
-      <div className="shrink-0 border-b border-white/10 px-4 pt-2 lg:pt-4">
+      {!mobilePanelTab && <div className="shrink-0 border-b border-white/10 px-4 pt-2 lg:pt-4">
         {/* The mobile sheet already titles this panel. */}
         <p className="lekha-micro-label text-slate-300 max-lg:hidden">Styling</p>
         <div className="mt-1 lg:mt-5 flex items-end justify-between gap-3">
@@ -471,10 +434,10 @@ function StyleControls({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {activePanelTab === 'templates' ? (
-        <div className="flex-1 min-h-0 p-4">
+        <div className="flex-1 min-h-0 p-2 lg:p-4">
           <AdvancedTemplateLibrary
             currentStyle={captionStyle}
             onApplyTemplate={onApplyTemplate}
@@ -505,13 +468,13 @@ function StyleControls({
         )
       })}
     </div>
-    <div className="flex-1 overflow-y-auto px-4 py-2 lg:py-7 custom-scrollbar">
+    <div key={activeMobileStyleSection} className="flex-1 overflow-y-auto px-4 py-2 lg:py-7 custom-scrollbar">
       <h2 className="hidden">
         {selectedTextElement ? 'Text Element Style' : 'Caption Style'}
       </h2>
 
       {selectedTextElement && (
-        <div className="mb-4 p-3 rounded-lg bg-white/5 border border-white/10">
+        <div className="mb-4 p-3 rounded-lg bg-white/5 border border-white/10 max-lg:hidden">
           <p className="text-xs text-gray-400 mb-1">Editing Text Element</p>
           <p className="text-sm text-white font-medium line-clamp-1">"{selectedTextElement.text}"</p>
         </div>
@@ -528,10 +491,10 @@ function StyleControls({
         </div>
       )}
 
-      <div className="space-y-10">
+      <div className="lg:space-y-10">
 
         {/* ── 1. TYPOGRAPHY ────────────────────────── */}
-        <div className={`space-y-7 ${mobileSectionClass('text')}`}>
+        <div className={`mobile-type space-y-7 ${mobileSectionClass('text')}`}>
           <div className="flex items-center justify-between">
             <h3 className="text-[9px] font-medium text-slate-400">TYPOGRAPHY</h3>
             <span className="rounded-full border border-white/10 bg-black/30 px-2 py-0.5 text-[9px] font-semibold text-white">
@@ -547,103 +510,17 @@ function StyleControls({
                 {scriptLabels[detectedScript] || detectedScript}
               </span>
             </div>
-            <Popover open={fontPopoverOpen} onOpenChange={setFontPopoverOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  role="combobox"
-                  aria-label={`Font family: ${getCurrentValue('font_family', 'Inter')}`}
-                  aria-expanded={fontPopoverOpen}
-                  className="w-full justify-between rounded-md border-[#30313a] bg-[#17171a] px-3 text-white font-normal transition-all hover:bg-[#1d1d21] hover:text-white active:bg-[#202024] h-9"
-                  style={{ fontFamily: getCurrentValue('font_family', 'Inter') }}
-                >
-                  <span className="mr-2 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-white text-[12px] font-serif italic text-black">N</span>
-                  <span className="truncate flex-1 text-left text-[13px] font-semibold">
-                    {getCurrentValue('font_family', 'Inter')}
-                  </span>
-                  <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50 text-gray-400" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[320px] p-0 bg-zinc-900 border-white/10 shadow-2xl rounded-xl overflow-hidden" align="start">
-                <div className="flex items-center border-b border-white/10 px-3 py-2 bg-black/20">
-                  <Search className="mr-2 h-4 w-4 shrink-0 opacity-50 text-gray-400" />
-                  <Input
-                    placeholder="Search fonts..."
-                    className="flex h-9 w-full rounded-md bg-transparent text-sm outline-none placeholder:text-gray-500 text-white border-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 px-0"
-                    value={customFontInput}
-                    onChange={(e) => setCustomFontInput(e.target.value)}
-                  />
-                </div>
-
-                <div className="h-[360px] w-full bg-zinc-900/50">
-                  {(() => {
-                    const search = customFontInput.toLowerCase();
-                    const allFonts = [...availableFonts];
-                    const existingNames = new Set(allFonts.map(f => f?.value));
-
-                    if (googleFontsList.length > 0) {
-                      googleFontsList.forEach(f => {
-                        if (!existingNames.has(f?.value)) {
-                          allFonts.push(f);
-                          existingNames.add(f?.value);
-                        }
-                      });
-                    }
-                    const sourceList = allFonts;
-
-                    // Filter logic: match search.
-                    let filtered = sourceList.filter(f => f?.value?.toLowerCase().includes(search));
-
-                    // Sorting logic: Default -> Native Script -> All Others
-                    // We execute this to prioritize all pre-loaded native language / highly readable text at the top
-                    const defaultNames = availableFonts.map(f => f?.value);
-                    const defaults = defaultNames.map(name => filtered.find(f => f?.value === name)).filter(Boolean);
-                    const others = filtered.filter(f => !defaultNames.includes(f?.value));
-
-                    filtered = [];
-                    if (defaults.length > 0) {
-                      filtered.push({ isHeader: true, label: "Default Fonts", value: "___header_default___" });
-                      filtered.push(...defaults);
-                    }
-                    if (others.length > 0) {
-                      filtered.push({ isHeader: true, label: "Google Fonts", value: "___header_google___" });
-                      filtered.push(...others);
-                    }
-
-                    if (filtered.length === 0) {
-                      return <div className="p-8 text-center text-sm text-gray-500 flex flex-col items-center justify-center h-full">
-                        <Search className="w-8 h-8 text-gray-600 mb-1" />
-                        No fonts found matching "{customFontInput}"
-                      </div>;
-                    }
-
-                    return (
-                      <List
-                        height={360}
-                        itemCount={filtered.length}
-                        itemSize={44}
-                        width={320}
-                        itemData={{
-                          items: filtered,
-                          selectedValue: getCurrentValue('font_family', 'Inter'),
-                          onSelect: (fontName) => {
-                            setFontPopoverOpen(false);
-                            updateStyle('font_family', fontName);
-                            loadGoogleFont(fontName, [300, 400, 500, 600, 700, 800]).catch(() => {});
-                          }
-                        }}
-                      >
-                        {FontRow}
-                      </List>
-                    );
-                  })()}
-                </div>
-              </PopoverContent>
-            </Popover>
+            <EditorFontPicker
+              inDock={!!mobilePanelTab}
+              defaults={availableFonts}
+              fonts={googleFontsList}
+              value={getCurrentValue('font_family', 'Inter')}
+              onSelect={family => updateStyle('font_family', family)}
+            />
           </div>
 
           {/* Font Size */}
-          <div>
+          <div data-font-size>
             <div className="flex items-center justify-between mb-1">
               <Label className="text-[9px] font-medium text-slate-400">Font Size</Label>
               <div className="flex items-center gap-2">
@@ -717,7 +594,7 @@ function StyleControls({
               <SelectTrigger aria-label="Font style" className="bg-zinc-900 border-white/10 text-white [&>span]:text-white">
                 <SelectValue placeholder="Select style" />
               </SelectTrigger>
-              <SelectContent className="bg-zinc-900 border-white/10 max-h-80">
+              <SelectContent {...menuBounds} className="bg-zinc-900 border-white/10 max-h-80">
                 <SelectItem value="300-normal" className="text-white hover:bg-white/10" style={{ fontWeight: '300' }}>Light</SelectItem>
                 <SelectItem value="400-normal" className="text-white hover:bg-white/10" style={{ fontWeight: '400' }}>Regular</SelectItem>
                 <SelectItem value="500-normal" className="text-white hover:bg-white/10" style={{ fontWeight: '500' }}>Medium</SelectItem>
@@ -911,7 +788,7 @@ function StyleControls({
                 <SelectTrigger aria-label="Display mode" className="bg-zinc-900 border-white/10 text-white h-9 [&>span]:text-white">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="bg-zinc-900 border-white/10">
+                <SelectContent {...menuBounds} className="bg-zinc-900 border-white/10">
                   <SelectItem value="sentence" className="text-white hover:bg-white/10 focus:bg-white/10 focus:text-white">Sentence</SelectItem>
                   <SelectItem value="word_by_word" className="text-white hover:bg-white/10 focus:bg-white/10 focus:text-white">Word by Word</SelectItem>
                 </SelectContent>

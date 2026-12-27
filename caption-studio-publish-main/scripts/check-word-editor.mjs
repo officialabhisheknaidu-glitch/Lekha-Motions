@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -26,13 +27,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const caption = { id: 'a', text: 'hello bright big world', start_time: 0, end_time: 4, wordStyles: {}, words: [{ word: 'hello', start: 0, end: 1 }, { word: 'bright', start: 1, end: 2 }, { word: 'big', start: 2, end: 3 }, { word: 'world', start: 3, end: 4 }] }
 const mkDraft = (aspect) => ({ ownerUid: 'editor-test-a', projectId: 'probe', fileId: '123e4567-e89b-12d3-a456-426614174000', videoUrl: '/launch-video.mp4', duration: 10, originalFileName: 'f.mp4', captions: [caption], captionTracks: [], activeCaptionTrackId: 'source', settings: aspect ? { aspectRatio: aspect, aspect_ratio: aspect } : {}, captionStyle: { font_family: 'Inter', font_size: 24, position_y: 70, text_color: '#ffffff', has_background: false, ...(aspect ? { aspect_ratio: aspect } : {}) } })
 
-async function open(width, height, aspect, styleOverrides = {}) {
+async function open(width, height, aspect, styleOverrides = {}, hasTouch = false) {
   // A fresh context per page: no saved project leaks between checks.
   const context = await (browser.createBrowserContext?.() ?? browser.createIncognitoBrowserContext())
   const page = await context.newPage()
   const closePage = page.close.bind(page)
   page.close = async () => { await closePage(); await context.close() }
-  await page.setViewport({ width, height })
+  await page.setViewport({ width, height, hasTouch })
   page.errors = []
   page.on('pageerror', (e) => page.errors.push(e.message))
   await page.setRequestInterception(true)
@@ -64,7 +65,7 @@ async function openPopup(page, wordIndex = 1) {
   await sleep(500)
 }
 
-const modes = (process.env.MODE || 'layout,fullscreen,timeline,color,sync').split(',')
+const modes = (process.env.MODE || 'layout,fullscreen,timeline,color,sync,mobile').split(',')
 let failures = 0
 const recordResult = (ok) => { if (!ok) failures += 1 }
 try {
@@ -93,6 +94,135 @@ try {
         recordResult(ok)
         console.log(`${ok ? 'OK  ' : 'FAIL'} layout ${w}x${h}${fullscreen ? ' fullscreen' : ''}`)
         await page.screenshot({ path: `test-artifacts/popup-${w}x${h}-${aspect.replace(':', 'x')}${fullscreen ? '-fs' : ''}.png` })
+        await page.close()
+      }
+    }
+  }
+  if (mode === 'mobile') {
+    for (const [width, height, keyboardHeight] of [[320, 568, 250], [390, 844, 330], [667, 375, 185]]) {
+      const page = await open(width, height, null, {}, true)
+      const tap = async (selector, label) => {
+        const target = await page.evaluateHandle((selector, label) => [...document.querySelectorAll(selector)]
+          .find(el => el.textContent.trim() === label), selector, label)
+        assert.ok(target.asElement(), 'Missing ' + label)
+        await target.asElement().tap()
+        await target.dispose()
+        await sleep(350)
+      }
+      const frameVisible = async (stage) => {
+        const visible = await page.evaluate(() => {
+          const frame = document.querySelector('.lekha-video-frame')
+          const box = frame.getBoundingClientRect()
+          const panel = document.querySelector('[data-mobile-inspector]')?.getBoundingClientRect()
+          return box.width > 50 && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= visualViewport.height
+            && (!panel || box.bottom <= panel.top || box.right <= panel.left)
+            && [0.1, 0.5, 0.9].every(x => [0.05, 0.5, 0.95].every(y => {
+              const hit = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)
+              // Word handles are intentionally painted in a portal above the selected word.
+              return frame.contains(hit) || !!hit?.closest('[data-selected-word-outline], [data-selected-word-box]')
+            }))
+        })
+        assert.ok(visible, width + 'px video obscured during ' + stage)
+      }
+      const keyboard = async (delta) => {
+        // Simulate visual viewport changes without resizing the layout viewport.
+        await page.evaluate(delta => {
+          Object.defineProperty(visualViewport, 'height', { configurable: true, value: innerHeight - delta })
+          visualViewport.dispatchEvent(new Event('resize'))
+        }, delta)
+        await sleep(250)
+      }
+      try {
+        await frameVisible('first use')
+        await openPopup(page)
+        await page.tap('[data-word-popup-panel] [aria-label^="Font family:"]')
+        await page.waitForSelector('[aria-label="Choose font"]')
+        await frameVisible('word fonts')
+        await page.tap('[aria-label="Close fonts"]')
+        await page.tap('[aria-label="Deselect caption"]')
+        await sleep(250)
+        assert.ok(await page.$eval('header', el => el.scrollWidth <= innerWidth), 'Header must fit')
+        await tap('nav button', 'Style')
+        await page.waitForSelector('[aria-label="Font size"]')
+        await frameVisible('style')
+        const word = '.lekha-video-frame [data-word-key="a-0"]'
+        const painted = () => page.$eval(word, node => {
+          const visual = node.querySelector('[data-word-drag-visual], [data-source-word-visual]') || node
+          return { size: parseFloat(getComputedStyle(visual).fontSize), color: getComputedStyle(visual).color, y: node.getBoundingClientRect().y }
+        })
+        const drag = async (label) => {
+          const slider = await page.$('[aria-label="' + label + '"]')
+          const box = await slider.boundingBox()
+          assert.ok(await slider.evaluate(el => {
+            const box = el.getBoundingClientRect()
+            return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+          }), label + ' must be reachable immediately')
+          const x = box.x + box.width / 2
+          const y = box.y + box.height / 2
+          await page.touchscreen.touchStart(x, y)
+          for (const offset of [12, 28, 40]) {
+            await page.touchscreen.touchMove(x + offset, y)
+            await frameVisible(label)
+          }
+          await page.touchscreen.touchEnd()
+          await sleep(150)
+        }
+        const before = await painted()
+        await drag('Font size')
+        assert.ok((await painted()).size > before.size, 'Font size must change on the video')
+        await page.screenshot({ path: 'test-artifacts/mobile-style-' + width + '.png' })
+        const startY = (await painted()).y
+        await tap('[role="tab"]', 'Position')
+        await drag('Vertical position')
+        assert.ok((await painted()).y > startY, 'Position must change on the video')
+        await tap('[role="tab"]', 'Colors')
+        await page.tap('[aria-label="Text color #E91E63"]')
+        await sleep(200)
+        assert.equal((await painted()).color, 'rgb(233, 30, 99)')
+        await frameVisible('color change')
+        await tap('[role="tab"]', 'Text')
+        await page.tap('[aria-label^="Font family:"]')
+        await page.waitForSelector('[aria-label="Search fonts"]', { visible: true })
+        await page.tap('[aria-label="Search fonts"]')
+        await keyboard(keyboardHeight)
+        await page.keyboard.type('Roboto')
+        await frameVisible('font search with keyboard')
+        await tap('[aria-label="Choose font"] button', 'Roboto')
+        await keyboard(0)
+        await page.waitForSelector('[aria-label="Choose font"]', { hidden: true })
+        await page.waitForSelector('[aria-label="Font family: Roboto"]')
+        await tap('nav button', 'Captions')
+        await page.waitForSelector('[data-caption-card] button')
+        await tap('[data-caption-card] button', caption.text)
+        await page.waitForSelector('textarea[aria-label="Caption text"]')
+        await page.tap('textarea[aria-label="Caption text"]')
+        await keyboard(keyboardHeight)
+        await page.keyboard.type('test')
+        await sleep(100)
+        await frameVisible('caption typing')
+        assert.ok(await page.evaluate(() => {
+          const el = document.activeElement
+          const rect = el.getBoundingClientRect()
+          return el.tagName === 'TEXTAREA' && rect.bottom <= visualViewport.height && rect.top >= document.querySelector('#mobile-tool-panel').getBoundingClientRect().top + 44 && el.value.includes('test')
+        }), 'Focused caption stays visible above the keyboard')
+        await keyboard(0)
+        await page.tap('[aria-label="Deselect caption"]')
+        await tap('nav button', 'Text')
+        await tap('#mobile-tool-panel button', 'Add a text box')
+        await page.waitForSelector('#mobile-layer-text')
+        await page.tap('#mobile-layer-text')
+        await keyboard(keyboardHeight)
+        await page.keyboard.press('End')
+        await page.keyboard.type('abc')
+        await page.waitForFunction(() => document.querySelector('[data-text-element-layer]')?.textContent.includes('abc'), { timeout: 4000 })
+        await frameVisible('text box editing')
+        await keyboard(0)
+        assert.deepEqual(page.errors, [])
+        console.log('OK mobile editing ' + width + 'x' + height, await rectOf(page, '.lekha-video-frame'))
+      } catch (error) {
+        await page.screenshot({ path: 'test-artifacts/mobile-failure-' + width + '.png' })
+        throw error
+      } finally {
         await page.close()
       }
     }
