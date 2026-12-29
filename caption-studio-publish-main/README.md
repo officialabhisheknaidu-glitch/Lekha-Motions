@@ -15,7 +15,7 @@ and workers, and Cloudflare R2 stores media.
 
 ## Local development
 
-Requirements: Node.js 20.19+, Python 3.11+, FFmpeg, and the environment values
+Requirements: Node.js 22.12.0 or later, Python 3.11+, FFmpeg, and the environment values
 described in `.env.example`.
 
 ```bash
@@ -117,3 +117,4 @@ Operational references:
 - `docs/COMPLIANCE_CHECKLIST.md`
 - `docs/DRILL_LOG.md`
 - `docs/API_VERSIONING.md`
+
