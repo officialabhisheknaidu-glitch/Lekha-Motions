@@ -189,6 +189,7 @@ backstop:
 - [ ] After a test day, Railway → Usage shows idle cost in line with §3.
 
 ## 6. Cutover and rollback
+**2026-12-27 clarification:** The following cutover/rollback note is specific to the 2026 migration and is not a validated current-release recovery procedure. Do not repoint production to the archived GCP layout as a routine fallback. Rehearse the coordinated frontend/API/worker/data plan in `LAUNCH_STATUS_20261227.md` in isolation first; confirm compatible artifacts, state and owner authorization before any production intervention.
 
 - Cutover: point `api.lekhacaptions.com` at the Railway custom domain, add it to `lekha-api`, and update `ALLOWED_ORIGINS` and the frontend API URL.
 - Rollback: the frontend's `VITE_API_BASE_URL` points back to the previous API. The GCP layout is documented in the archive doc (commit `58afb17`).
@@ -311,3 +312,4 @@ defaults until representative authored-template measurements justify a change.
 - [ ] Set `REDIS_MEMORY_ALERT_BYTES` to the actual Redis plan memory size.
 - [x] Keep `KEEP_ONE_WORKER_AWAKE=false` and verify actual final-release idle sleeping; no warm-worker choice was made.
 - [ ] Consider Pro only if measured queues exceed five-replica capacity.
+
